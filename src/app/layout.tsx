@@ -2,11 +2,10 @@ import type { Metadata } from 'next';
 import Footer from '@/components/Footer'
 import './globals.css';
 import { PlayerProvider } from '@/context/PlayerContext';
-import MiniPlayer from '@/components/MiniPlayer';
 
 export const metadata: Metadata = {
-  title: 'เซียนหัว Xianhua Audio',
-  description: 'ฟังนิยายเสียงเซียนหัว – นิยายจีนแปลไทย',
+  title: 'เซียนหัว Xianhua – ละครสั้น AI',
+  description: 'ดูละครสั้น AI ภาพสวยทุกตอน ที่เซียนหัว Xianhua',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '48x48' },
@@ -31,7 +30,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-xh-bg text-white antialiased">
         <PlayerProvider>
           {children}
-          <MiniPlayer />
           <Footer />
         </PlayerProvider>
       </body>

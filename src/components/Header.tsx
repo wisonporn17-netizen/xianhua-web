@@ -7,10 +7,7 @@ import type { User } from '@supabase/supabase-js'
 
 const navItems = [
   { label: 'หน้าแรก', href: '/' },
-  { label: 'นิยายทั้งหมด', href: '/novels' },
-  { label: 'หมวดหมู่', href: '/categories' },
-  { label: 'Top Charts', href: '/top' },
-  { label: 'ล่าสุด', href: '/latest' },
+  { label: 'ซีรีส์ทั้งหมด', href: '/series' },
   { label: '✨ สมัครสมาชิก', href: '/premium' },
 ]
 
@@ -84,7 +81,7 @@ export default function Header() {
                 <span className="font-bold text-sm text-white tracking-wide">เซียนหัว</span>
                 <span className="font-light text-purple-400 text-sm tracking-widest">XIANHUA</span>
               </div>
-              <p className="text-[9px] text-gray-500 tracking-[0.2em] uppercase -mt-0.5">Audio Novels</p>
+              <p className="text-[9px] text-gray-500 tracking-[0.2em] uppercase -mt-0.5">AI Drama</p>
             </div>
           </Link>
 
@@ -106,7 +103,7 @@ export default function Header() {
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" strokeLinecap="round"/>
               </svg>
-              <input type="text" placeholder="ค้นหานิยาย, ผู้เขียน..." value={search} onChange={e => setSearch(e.target.value)}
+              <input type="text" placeholder="ค้นหาซีรีส์..." value={search} onChange={e => setSearch(e.target.value)}
                 className="w-full bg-white/5 border border-white/10 rounded-full pl-9 pr-4 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-all" />
             </div>
           </form>
@@ -135,7 +132,7 @@ export default function Header() {
                         <p className="text-xs mt-0.5">{isPremium ? <span className="text-yellow-400">⭐ Premium</span> : <span className="text-gray-500">สมาชิกทั่วไป</span>}</p>
                       </div>
                       <Link href="/profile" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/5 transition-all">
-                        <span>🕐</span><span className="text-white text-sm">ประวัติการฟัง</span>
+                        <span>🕐</span><span className="text-white text-sm">ประวัติการดู</span>
                       </Link>
                       <Link href="/profile?tab=favorites" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/5 transition-all">
                         <span>❤️</span><span className="text-white text-sm">รายการโปรด</span>
@@ -181,7 +178,7 @@ export default function Header() {
                 <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" strokeLinecap="round"/>
                 </svg>
-                <input type="text" placeholder="ค้นหานิยาย..." value={search} onChange={e => setSearch(e.target.value)}
+                <input type="text" placeholder="ค้นหาซีรีส์..." value={search} onChange={e => setSearch(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-full pl-9 pr-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500" />
               </div>
             </form>

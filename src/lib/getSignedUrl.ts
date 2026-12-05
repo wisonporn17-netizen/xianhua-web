@@ -19,3 +19,20 @@ export async function getSignedAudioUrl(originalUrl: string): Promise<string> {
     return originalUrl
   }
 }
+
+// ใช้กับวิดีโอ: ถ้าเซ็นลิงก์ไม่สำเร็จให้คืน null (ไม่ถอยกลับไปใช้ลิงก์เดิม)
+export async function getSignedUrlStrict(originalUrl: string): Promise<string | null> {
+  try {
+    const url = new URL(originalUrl)
+    const key = decodeURIComponent(url.pathname.slice(1))
+    const response = await fetch(
+      `https://xianhua-signed-url.wisonporn2517.workers.dev/?key=${encodeURIComponent(key)}`,
+      { headers: { 'X-Auth-Token': 'xianhua-internal-2026' } }
+    )
+    if (!response.ok) return null
+    const data = await response.json()
+    return data.url || null
+  } catch {
+    return null
+  }
+}

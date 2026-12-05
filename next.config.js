@@ -16,6 +16,16 @@ const nextConfig = {
       },
     ],
   },
+  // หน้านิยายเสียงเดิมถูกเอาออกจากเว็บ: พาไปหน้าซีรีส์แทน
+  async redirects() {
+    return [
+      { source: '/novels', destination: '/series', permanent: false },
+      { source: '/novels/:path*', destination: '/series', permanent: false },
+      { source: '/categories', destination: '/series', permanent: false },
+      { source: '/top', destination: '/series', permanent: false },
+      { source: '/latest', destination: '/series', permanent: false },
+    ];
+  },
 };
 
 module.exports = nextConfig;
