@@ -1,3 +1,5 @@
+import { presignR2Get, r2Configured } from './r2Presign'
+
 export async function getSignedAudioUrl(originalUrl: string): Promise<string> {
   try {
     // ดึง key จาก R2 URL
@@ -25,6 +27,13 @@ export async function getSignedUrlStrict(originalUrl: string): Promise<string | 
   try {
     const url = new URL(originalUrl)
     const key = decodeURIComponent(url.pathname.slice(1))
+
+    // วิธีหลัก: เซ็นลิงก์เองด้วยคีย์ R2 (S3 API) — ไม่ต้องพึ่ง Worker
+    if (r2Configured()) {
+      return presignR2Get(key, 4 * 3600)
+    }
+
+    // สำรอง: เรียก Worker เดิม
     const response = await fetch(
       `https://xianhua-signed-url.wisonporn2517.workers.dev/?key=${encodeURIComponent(key)}`,
       { headers: { 'X-Auth-Token': 'xianhua-internal-2026' } }
