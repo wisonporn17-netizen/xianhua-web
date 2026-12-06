@@ -1,8 +1,18 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import type { MuxPlayerRefAttributes } from '@mux/mux-player-react'
 import { supabase } from '@/lib/supabase'
+
+const MuxVideo = dynamic(async () => {
+  const { default: Player } = await import('@mux/mux-player-react')
+  type Props = ComponentProps<typeof Player> & { playerRef: Ref<MuxPlayerRefAttributes> }
+  return function MuxVideo({ playerRef, ...props }: Props) {
+    return <Player {...props} ref={playerRef} />
+  }
+}, { ssr: false })
 
 interface Props {
   episodeId: string
@@ -14,11 +24,14 @@ interface Props {
   posterUrl?: string
   nextHref?: string | null
   nextTitle?: string | null
+  // Supplied only by the development-only preview page; normal episodes use the API.
+  previewMuxSource?: { playbackId: string; token: string }
 }
 
 type State =
   | { kind: 'loading' }
   | { kind: 'ready'; url: string }
+  | { kind: 'mux'; playbackId: string; token: string; drmToken?: string }
   | { kind: 'login' }
   | { kind: 'premium' }
   | { kind: 'error' }
@@ -32,18 +45,26 @@ function readContinue(): Record<string, any> {
 export default function VideoPlayer(p: Props) {
   const router = useRouter()
   const videoRef = useRef<HTMLVideoElement>(null)
+  const muxRef = useRef<MuxPlayerRefAttributes>(null)
   const lastSaved = useRef(0)
   const [state, setState] = useState<State>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
   const [countdown, setCountdown] = useState<number | null>(null)
+  const [sourceResolution, setSourceResolution] = useState<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
     setState({ kind: 'loading' })
     setCountdown(null)
+    setSourceResolution(null)
+    if (p.previewMuxSource) {
+      setState({ kind: 'mux', ...p.previewMuxSource })
+      return
+    }
     ;(async () => {
-      const { data } = await supabase.auth.getSession()
-      const token = data.session?.access_token
       try {
+        const { data } = await supabase.auth.getSession()
+        const token = data.session?.access_token
         const res = await fetch(`/api/video/${p.episodeId}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           cache: 'no-store',
@@ -51,7 +72,18 @@ export default function VideoPlayer(p: Props) {
         if (cancelled) return
         if (res.ok) {
           const body = await res.json()
-          setState({ kind: 'ready', url: body.url })
+          if (cancelled) return
+          if (body.provider === 'mux' && typeof body.playbackId === 'string' && typeof body.token === 'string') {
+            if (body.drmToken !== undefined && (typeof body.drmToken !== 'string' || !body.drmToken)) {
+              setState({ kind: 'error' })
+              return
+            }
+            setState({ kind: 'mux', playbackId: body.playbackId, token: body.token, drmToken: body.drmToken })
+          } else if (typeof body.url === 'string' && body.url) {
+            setState({ kind: 'ready', url: body.url })
+          } else {
+            setState({ kind: 'error' })
+          }
         } else if (res.status === 401) setState({ kind: 'login' })
         else if (res.status === 403) setState({ kind: 'premium' })
         else setState({ kind: 'error' })
@@ -60,7 +92,7 @@ export default function VideoPlayer(p: Props) {
       }
     })()
     return () => { cancelled = true }
-  }, [p.episodeId])
+  }, [p.episodeId, attempt, p.previewMuxSource])
 
   // นับถอยหลังไปตอนถัดไป
   useEffect(() => {
@@ -74,7 +106,8 @@ export default function VideoPlayer(p: Props) {
   }, [countdown, p.nextHref, router])
 
   const saveProgress = (force = false) => {
-    const v = videoRef.current
+    if (p.previewMuxSource) return
+    const v = muxRef.current || videoRef.current
     if (!v || !v.duration || isNaN(v.duration)) return
     const now = Date.now()
     if (!force && now - lastSaved.current < 5000) return
@@ -98,8 +131,10 @@ export default function VideoPlayer(p: Props) {
   }
 
   const onLoadedMetadata = () => {
-    const v = videoRef.current
+    const v = muxRef.current || videoRef.current
     if (!v) return
+    if (videoRef.current?.videoHeight) setSourceResolution(videoRef.current.videoHeight)
+    if (p.previewMuxSource) return
     try {
       const saved = Number(localStorage.getItem(`xh_pos_${p.episodeId}`) || 0)
       if (saved > 5 && saved < v.duration - 10) v.currentTime = saved
@@ -140,28 +175,56 @@ export default function VideoPlayer(p: Props) {
   if (state.kind === 'error') {
     return (
       <Gate icon="⚠️" title="เล่นวิดีโอไม่ได้ในตอนนี้" text="ลองรีเฟรชหน้านี้อีกครั้ง ถ้ายังไม่ได้ กรุณาติดต่อเรา">
-        <button onClick={() => router.refresh()} className="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium">ลองใหม่</button>
+        <button onClick={() => setAttempt((n) => n + 1)} className="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium">ลองใหม่</button>
       </Gate>
     )
   }
 
   return (
     <div className="relative">
-      <video
-        ref={videoRef}
-        src={state.url}
-        poster={p.thumbnailUrl || p.posterUrl || undefined}
-        controls
-        autoPlay
-        playsInline
-        controlsList="nodownload"
-        onContextMenu={(e) => e.preventDefault()}
-        onLoadedMetadata={onLoadedMetadata}
-        onTimeUpdate={() => saveProgress()}
-        onPause={() => saveProgress(true)}
-        onEnded={onEnded}
-        className="w-full aspect-video bg-black rounded-2xl"
-      />
+      {state.kind === 'mux' ? (
+        <MuxVideo
+          playerRef={muxRef}
+          playbackId={state.playbackId}
+          tokens={{ playback: state.token, drm: state.drmToken }}
+          streamType="on-demand"
+          poster={p.thumbnailUrl || p.posterUrl || ''}
+          maxAutoResolution="1080p"
+          // The installed Mux Player uses preferPlayback to enable its
+          // rendition selector on MSE-capable browsers, including desktop Safari.
+          // Keep the platform default for FairPlay/DRM playback.
+          preferPlayback={state.drmToken ? undefined : 'mse'}
+          autoPlay
+          playsInline
+          onLoadedMetadata={onLoadedMetadata}
+          onTimeUpdate={() => saveProgress()}
+          onPause={() => saveProgress(true)}
+          onEnded={onEnded}
+          onError={() => setState({ kind: 'error' })}
+          className="block w-full aspect-video bg-black rounded-2xl overflow-hidden"
+        />
+      ) : (
+        <video
+          ref={videoRef}
+          src={state.url}
+          poster={p.thumbnailUrl || p.posterUrl || undefined}
+          controls
+          autoPlay
+          playsInline
+          controlsList="nodownload"
+          onContextMenu={(e) => e.preventDefault()}
+          onLoadedMetadata={onLoadedMetadata}
+          onTimeUpdate={() => saveProgress()}
+          onPause={() => saveProgress(true)}
+          onEnded={onEnded}
+          className="w-full aspect-video bg-black rounded-2xl"
+        />
+      )}
+      <div className="mt-2 text-xs text-gray-400" aria-live="polite">
+        {state.kind === 'mux'
+          ? 'ปรับความชัดได้ที่เมนูตั้งค่าในวิดีโอ เลือกอัตโนมัติหรือความละเอียดที่มีให้บริการ'
+          : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
+      </div>
       {countdown !== null && p.nextHref && (
         <div className="absolute inset-0 rounded-2xl bg-black/80 flex flex-col items-center justify-center text-center px-6">
           <p className="text-gray-400 text-xs mb-1">ตอนถัดไปใน {countdown} วินาที</p>

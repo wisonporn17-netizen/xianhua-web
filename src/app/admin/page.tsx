@@ -75,7 +75,8 @@ export default function AdminPage() {
   const saveEp = async () => {
     if (!epSeries) return
     if (!epForm.title) return setMsg('กรุณาใส่ชื่อตอน')
-    if (!epEditing && !epForm.video_url) return setMsg('กรุณาใส่ลิงก์วิดีโอ')
+    const videoUrl = epForm.video_url.trim()
+    if (!epEditing && !videoUrl) return setMsg('กรุณาใส่ลิงก์วิดีโอ')
     const id = epForm.id.trim() || `${epSeries}-ep${epForm.ep_num}`
     const { error } = await supabase.from('video_episodes').upsert({
       id, series_id: epSeries, ep_num: epForm.ep_num, title: epForm.title,
@@ -83,8 +84,8 @@ export default function AdminPage() {
       duration_sec: Math.round(epForm.duration_min * 60), access_level: epForm.access_level,
     })
     if (error) return setMsg('Error: ' + error.message)
-    if (epForm.video_url) {
-      const { error: e2 } = await supabase.from('video_sources').upsert({ episode_id: id, video_url: epForm.video_url })
+    if (videoUrl) {
+      const { error: e2 } = await supabase.from('video_sources').upsert({ episode_id: id, video_url: videoUrl })
       if (e2) return setMsg('Error (video): ' + e2.message)
     }
     setMsg('✅ บันทึกตอนสำเร็จ')
@@ -165,7 +166,8 @@ export default function AdminPage() {
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white/5 p-3 rounded-lg">
                   <input className={inp} type="number" placeholder="ตอนที่" value={epForm.ep_num} onChange={(e) => setEpForm({ ...epForm, ep_num: +e.target.value })} />
                   <input className={inp} placeholder="ชื่อตอน" value={epForm.title} onChange={(e) => setEpForm({ ...epForm, title: e.target.value })} />
-                  <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์วิดีโอ (ไฟล์ .mp4 บน R2)" value={epForm.video_url} onChange={(e) => setEpForm({ ...epForm, video_url: e.target.value })} />
+                  <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ R2 หรือ https://stream.mux.com/PLAYBACK_ID.m3u8" value={epForm.video_url} onChange={(e) => setEpForm({ ...epForm, video_url: e.target.value })} />
+                  <p className="sm:col-span-2 text-xs text-gray-400">สำหรับ Mux ให้ใช้ลิงก์ .m3u8 โดยไม่มีโทเคน หากต้องการป้องกันด้วย DRM ต้องใช้ Playback ID ที่เปิด DRM ใน Mux แล้ว</p>
                   <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ภาพปกตอน (16:9)" value={epForm.thumbnail_url} onChange={(e) => setEpForm({ ...epForm, thumbnail_url: e.target.value })} />
                   <input className={inp} type="number" placeholder="ความยาว (นาที)" value={epForm.duration_min} onChange={(e) => setEpForm({ ...epForm, duration_min: +e.target.value })} />
                   <select className={inp} value={epForm.access_level} onChange={(e) => setEpForm({ ...epForm, access_level: e.target.value as Level })}>
