@@ -7,5 +7,5 @@ export async function GET() {
   if (slipConfigured()) {
     try { const { error } = await serverSupabase().from('membership_slip_orders').select('id').limit(1); available = !error } catch {}
   }
-  return paymentJson({ available, amount: 59 })
+  return paymentJson({ available, amount: 79 })
 }

@@ -1,7 +1,7 @@
 export const MEMBERSHIP_PLAN = 'all'
-export const MEMBERSHIP_PRICE_BAHT = 59
-export const MEMBERSHIP_AMOUNT_SATANG = 5900
-export const MEMBERSHIP_PRICE_VERSION = 'video-59-v1'
+export const MEMBERSHIP_PRICE_BAHT = 79
+export const MEMBERSHIP_AMOUNT_SATANG = 7900
+export const MEMBERSHIP_PRICE_VERSION = 'video-79-v1'
 export const PREVIEW_SECONDS = 240
 export const PREVIEW_RESOLUTION = '480p' as const
 

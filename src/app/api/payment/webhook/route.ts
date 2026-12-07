@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     const id = event.data?.id
     if (!/^chrg_[A-Za-z0-9_]+$/.test(id || '')) return paymentJson({ error: 'invalid_charge' }, 400)
     const charge = await omiseRequest(`/charges/${encodeURIComponent(id)}`)
-    if (charge.metadata?.priceVersion !== 'video-59-v1') return paymentJson({ received: true })
+    if (charge.metadata?.priceVersion !== 'video-79-v1') return paymentJson({ received: true })
     await settleMembershipCharge(charge)
     return paymentJson({ received: true })
   } catch { return paymentJson({ error: 'verification_failed' }, 502) }

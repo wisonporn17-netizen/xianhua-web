@@ -181,8 +181,8 @@ export default function VideoPlayer(p: Props) {
 
   if (state.kind === 'premium') {
     return (
-      <Gate icon="👑" title="สมาชิกดูได้เต็มตอน" text="สมัครสมาชิก 59 บาทต่อเดือน เพื่อดูวิดีโอเต็มตอนและเลือกความชัดได้">
-        <Link href="/premium" className="px-6 py-3 rounded-full bg-yellow-600 hover:bg-yellow-500 text-white text-sm font-medium">สมัครสมาชิก 59 บาท/เดือน</Link>
+      <Gate icon="👑" title="สมาชิกดูได้เต็มตอน" text="สมัครสมาชิก 79 บาทต่อเดือน เพื่อดูวิดีโอเต็มตอนและเลือกความชัดได้">
+        <Link href="/premium" className="px-6 py-3 rounded-full bg-yellow-600 hover:bg-yellow-500 text-white text-sm font-medium">สมัครสมาชิก 79 บาท/เดือน</Link>
       </Gate>
     )
   }
@@ -238,16 +238,16 @@ export default function VideoPlayer(p: Props) {
         />
       )}
       <div className="mt-2 text-xs text-gray-400" aria-live="polite">
-        {isPreview ? 'ตัวอย่างฟรี 4 นาที · ความชัดสูงสุด 480p · สมัครสมาชิก 59 บาท/เดือนเพื่อดูเต็มตอน' : state.kind === 'mux'
+        {isPreview ? 'ตัวอย่างฟรี 4 นาที · ความชัดสูงสุด 480p · สมัครสมาชิก 79 บาท/เดือนเพื่อดูเต็มตอน' : state.kind === 'mux'
           ? 'ปรับความชัดได้ที่เมนูตั้งค่าในวิดีโอ เลือกอัตโนมัติหรือความละเอียดที่มีให้บริการ'
           : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
       </div>
-      {isPreview && <Link href="/premium" className="inline-block mt-3 text-sm text-purple-300 underline">ดูเต็มตอน — สมาชิก 59 บาท/เดือน</Link>}
+      {isPreview && <Link href="/premium" className="inline-block mt-3 text-sm text-purple-300 underline">ดูเต็มตอน — สมาชิก 79 บาท/เดือน</Link>}
       {previewEnded && (
         <div className="absolute inset-x-0 top-0 aspect-video rounded-2xl bg-black/90 flex flex-col items-center justify-center text-center px-6" role="dialog" aria-modal="true" aria-label="จบตัวอย่างฟรี">
           <h2 className="text-xl font-bold text-white mb-2">ดูตัวอย่างครบแล้ว</h2>
-          <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 59 บาท/เดือน</p>
-          <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 59 บาท/เดือน</Link>
+          <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 79 บาท/เดือน</p>
+          <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 79 บาท/เดือน</Link>
           <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-gray-400 underline">ดูตัวอย่างอีกครั้ง</button>
         </div>
       )}

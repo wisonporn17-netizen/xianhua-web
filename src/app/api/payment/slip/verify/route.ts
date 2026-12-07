@@ -26,10 +26,11 @@ export async function POST(req: Request) {
     if (order.status === 'paid' && order.granted_until) return paymentJson({ success: true, expiresAt: order.granted_until })
     nonce = order.verification_nonce
     if (!uuid.test(nonce)) throw new SlipError('order_unavailable', 503)
+    if (order.amount !== 7900) throw new SlipError('price_changed', 409)
     const verified = validateVerifiedSlip(await verifySlipImage(image, id), order)
     const { data: expiresAt, error: grantError } = await db.rpc('complete_slip_membership_payment', {
       p_order_id: id, p_user_id: user.id, p_nonce: nonce,
-      p_transaction_key: verified.transactionKey, p_transferred_at: verified.transferredAt, p_amount: 5900,
+      p_transaction_key: verified.transactionKey, p_transferred_at: verified.transferredAt, p_amount: 7900,
     })
     if (grantError || !expiresAt) throw new SlipError(grantError?.message === 'duplicate_slip' ? 'duplicate_slip' : 'activation_pending', grantError?.message === 'duplicate_slip' ? 409 : 503)
     return paymentJson({ success: true, expiresAt })

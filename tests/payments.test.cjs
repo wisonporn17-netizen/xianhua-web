@@ -13,7 +13,7 @@ function load(file, mocks = {}, globals = {}) {
 }
 const membership = load('src/lib/membership.ts')
 const userId = '11111111-1111-4111-8111-111111111111'
-const successful = { id: 'chrg_test', status: 'successful', paid: true, amount: 5900, currency: 'thb', livemode: false, metadata: { userId, plan: 'all', priceVersion: 'video-59-v1' } }
+const successful = { id: 'chrg_test', status: 'successful', paid: true, amount: 7900, currency: 'thb', livemode: false, metadata: { userId, plan: 'all', priceVersion: 'video-79-v1' } }
 function harness({ user = { id: userId }, readyError = null, charge = successful, rpcError = null } = {}) {
   const calls = [], grants = []
   const db = { from() { return { select() { return this }, async limit() { return { error: readyError } } } }, async rpc(name,args) { grants.push({name,args}); return { data: '2027-01-07T00:00:00Z', error: rpcError } } }
@@ -24,7 +24,7 @@ function harness({ user = { id: userId }, readyError = null, charge = successful
   return { payments, auth, db, calls, grants }
 }
 const req = body => ({ json: async () => body })
-test('59-baht membership requires both an enabled entitlement and a future expiry', () => {
+test('79-baht membership requires both an enabled entitlement and a future expiry', () => {
   for(const p of [null, {}, {is_premium:true}, {is_premium:true,premium_until:'bad'}, {is_premium:false,premium_until:'2099-01-01'}]) assert.equal(membership.hasActiveMembership(p),false)
   assert.equal(membership.hasActiveMembership({is_premium:true,premium_until:'2099-01-01'}),true)
 })
@@ -34,11 +34,11 @@ test('all payment methods reject anonymous users before contacting the provider'
     assert.equal(r.status,401); assert.equal(h.calls.length,0); assert.equal(h.grants.length,0)
   }
 })
-test('server ignores supplied user and amount, charges 5900 satang for the authenticated account', async () => {
+test('server ignores supplied user and amount, charges 7900 satang for the authenticated account', async () => {
   const h=harness(); const r=await h.payments.createMembershipPayment(req({plan:'all',amount:1,userId:'attacker',token:'tokn_test'}),'card')
-  assert.equal(r.status,200); assert.equal(r.body.success,true); assert.equal(r.body.amount,59)
+  assert.equal(r.status,200); assert.equal(r.body.success,true); assert.equal(r.body.amount,79)
   const body=h.calls[0].init.body
-  assert.equal(body.get('amount'),'5900'); assert.equal(body.get('metadata[userId]'),userId)
+  assert.equal(body.get('amount'),'7900'); assert.equal(body.get('metadata[userId]'),userId)
   assert.equal(h.calls[1].url,'https://api.omise.co/charges/chrg_test')
   assert.equal(h.grants.length,1); assert.equal(h.grants[0].args.p_user_id,userId)
 })
