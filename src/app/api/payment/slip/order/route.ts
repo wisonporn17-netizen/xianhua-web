@@ -20,7 +20,17 @@ export async function POST(req: Request) {
     const db = serverSupabase(), user = await authenticatedUser(req, db)
     if (!user) return paymentJson({ error: 'login' }, 401)
     if (await checkSlipConnection() !== 'ready') return paymentJson({ error: 'slip_not_configured' }, 503)
-    const { data, error } = await db.rpc('create_slip_membership_order', { p_user_id: user.id })
+    let { data, error } = await db.rpc('create_slip_membership_order', { p_user_id: user.id })
+    if (error?.message === 'profile_missing') {
+      // Older signups may have an auth account without a profile. Only insert;
+      // never overwrite an existing profile or its membership entitlement.
+      const { error: profileError } = await db.from('profiles').upsert(
+        { id: user.id, email: user.email, is_premium: false, premium_until: null },
+        { onConflict: 'id', ignoreDuplicates: true }
+      )
+      if (profileError) return paymentJson({ error: 'order_unavailable' }, 503)
+      ;({ data, error } = await db.rpc('create_slip_membership_order', { p_user_id: user.id }))
+    }
     if (error || !data?.id) return paymentJson({ error: error?.message === 'order_rate_limit' ? 'too_many_orders' : 'order_unavailable' }, error?.message === 'order_rate_limit' ? 429 : 503)
     return paymentJson({ order: data, receiver: slipReceiver(), amount: 79 })
   } catch { return paymentJson({ error: 'order_unavailable' }, 503) }
