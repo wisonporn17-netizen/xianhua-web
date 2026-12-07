@@ -1,168 +1,134 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Header from '@/components/Header'
 import { supabase } from '@/lib/supabase'
-import { MEMBERSHIP_PLAN, MEMBERSHIP_PRICE_BAHT } from '@/lib/membership'
-import { PromptPayIcon, VisaIcon, MastercardIcon, TrueMoneyIcon } from '@/components/PaymentIcons'
 
-declare global { interface Window { OmiseCard: any } }
-const PENDING_KEY = 'xh_pending_membership_charge'
+type Order = { id: string; created_at: string; expires_at: string }
+type Receiver = { account: string; name: string; bankName: string }
+const PENDING_ORDER = 'xh_slip_order_v1'
 const messages: Record<string, string> = {
-  login: 'กรุณาเข้าสู่ระบบก่อนชำระเงิน',
-  membership_not_configured: 'ระบบสมัครสมาชิกยังไม่พร้อม กรุณาลองใหม่ภายหลัง',
-  payment_not_live: 'ระบบชำระเงินจริงยังไม่เปิดให้บริการ กรุณาติดต่อผู้ดูแล',
-  payment_failed: 'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองใหม่',
-  verification_failed: 'ยังตรวจสอบการชำระเงินไม่ได้ กรุณาลองตรวจสอบอีกครั้ง',
+  login: 'กรุณาเข้าสู่ระบบก่อนสมัครสมาชิก',
+  slip_not_configured: 'ระบบรับโอนยังไม่พร้อม กรุณารอเปิดให้บริการ',
+  invalid_slip_file: 'กรุณาเลือกสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 3 MB',
+  wrong_receiver: 'บัญชีผู้รับไม่ตรงกับบัญชีรับเงินของเว็บไซต์ กรุณาตรวจสอบสลิป',
+  wrong_amount: 'ยอดเงินในสลิปต้องตรง 59 บาท',
+  wrong_transfer_time: 'เวลาโอนต้องอยู่ระหว่างสร้างรายการกับเวลาที่กำหนด สลิปเก่าใช้ไม่ได้',
+  duplicate_slip: 'สลิปนี้ถูกใช้สมัครสมาชิกไปแล้ว ไม่สามารถใช้ซ้ำได้',
+  slip_unverified: 'ตรวจสอบสลิปไม่ผ่าน กรุณาใช้สลิปต้นฉบับจากแอปธนาคารที่เห็น QR ชัดเจน',
+  slip_pending: 'ธนาคารยังไม่ส่งข้อมูลรายการนี้ กรุณารอสักครู่แล้วส่งสลิปเดิมอีกครั้ง ไม่ต้องโอนซ้ำ',
+  verification_unavailable: 'บริการตรวจสลิปยังไม่พร้อม กรุณาลองใหม่ภายหลัง ไม่ต้องโอนซ้ำ',
+  activation_pending: 'ยังเปิดสมาชิกไม่ได้ กรุณาลองส่งสลิปเดิมอีกครั้ง ไม่ต้องโอนซ้ำ',
+  verification_rate_limit: 'กรุณารออย่างน้อย 10 วินาทีก่อนส่งอีกครั้ง หากครบจำนวนครั้งให้ติดต่อผู้ดูแล',
+  order_expired: 'รายการหมดเวลาตรวจสอบแล้ว หากโอนแล้วกรุณาติดต่อผู้ดูแล ไม่ต้องโอนซ้ำ',
+  too_many_orders: 'สร้างรายการบ่อยเกินไป กรุณารอแล้วลองใหม่',
+  order_unavailable: 'ยังดำเนินการรายการนี้ไม่ได้ กรุณาลองใหม่หรือติดต่อผู้ดูแล',
 }
 export default function PremiumPage() {
   const router = useRouter()
-  const [method, setMethod] = useState<'promptpay' | 'card' | 'truemoney'>('promptpay')
-  const [phone, setPhone] = useState('')
-  const [publicKey, setPublicKey] = useState('')
-  const [paymentsAvailable, setPaymentsAvailable] = useState<boolean | null>(null)
-  const [sdkReady, setSdkReady] = useState(false)
+  const [available, setAvailable] = useState<boolean | null>(null)
+  const [order, setOrder] = useState<Order | null>(null)
+  const [receiver, setReceiver] = useState<Receiver | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [chargeId, setChargeId] = useState('')
-  const [qr, setQr] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
-  const checking = useRef(false)
-
+  const [now, setNow] = useState(0)
   useEffect(() => {
-    const script = document.createElement('script')
-    script.src = 'https://cdn.omise.co/omise.js'
-    script.async = true
-    script.onload = () => setSdkReady(true)
-    script.onerror = () => setError('โหลดระบบชำระด้วยบัตรไม่ได้ กรุณาเลือก PromptPay')
-    document.body.appendChild(script)
-    fetch('/api/payment/config').then(r => r.json()).then(d => {
-      setPublicKey(d.publicKey || '')
-      setPaymentsAvailable(d.available === true)
-    }).catch(() => setPaymentsAvailable(false))
-    if (new URLSearchParams(window.location.search).has('payment_return')) {
-      setChargeId(sessionStorage.getItem(PENDING_KEY) || '')
+    fetch('/api/payment/slip/config', { cache: 'no-store' }).then(r => r.json()).then(d => setAvailable(d.available === true)).catch(() => setAvailable(false))
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    const saved = sessionStorage.getItem(PENDING_ORDER)
+    if (saved) {
+      ;(async () => {
+        const { data } = await supabase.auth.getSession()
+        if (!data.session) return
+        const response = await fetch(`/api/payment/slip/order?id=${encodeURIComponent(saved)}`, { headers: { Authorization: `Bearer ${data.session.access_token}` }, cache: 'no-store' })
+        if (!response.ok) return
+        const result = await response.json()
+        if (result.order.status === 'paid' && result.order.granted_until) {
+          setExpiresAt(result.order.granted_until); sessionStorage.removeItem(PENDING_ORDER)
+        } else if (Date.parse(result.order.expires_at) + 15 * 60000 > Date.now()) {
+          setOrder(result.order); setReceiver(result.receiver)
+        } else {
+          sessionStorage.removeItem(PENDING_ORDER)
+          setError(messages.order_expired)
+        }
+      })().catch(() => {})
     }
-    return () => { script.remove() }
+    return () => clearInterval(timer)
   }, [])
-
-  const request = useCallback(async (path: string, body?: object) => {
+  async function send(path: string, body?: FormData) {
     const { data } = await supabase.auth.getSession()
     if (!data.session) { router.push('/auth'); throw new Error('login') }
-    const res = await fetch(path, {
-      method: body ? 'POST' : 'GET', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-    const result = await res.json()
-    if (!res.ok) throw new Error(result.error || 'payment_failed')
+    const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${data.session.access_token}` }, body })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'order_unavailable')
     return result
-  }, [router])
-
-  const checkCharge = useCallback(async () => {
-    if (!chargeId || checking.current) return
-    checking.current = true
-    try {
-      const result = await request(`/api/payment/status?chargeId=${encodeURIComponent(chargeId)}`)
-      if (result.success && result.expiresAt) {
-        setExpiresAt(result.expiresAt)
-        sessionStorage.removeItem(PENDING_KEY)
-        setError('')
-      } else if (['failed', 'expired', 'reversed'].includes(result.status)) {
-        sessionStorage.removeItem(PENDING_KEY)
-        setChargeId(''); setQr('')
-        setError('รายการนี้ชำระไม่สำเร็จหรือหมดอายุ กรุณาสร้างรายการใหม่')
-      }
-    } catch (e: any) { setError(messages[e.message] || 'ตรวจสอบรายการไม่ได้ กรุณาลองใหม่') }
-    finally { checking.current = false }
-  }, [chargeId, request])
-
-  useEffect(() => {
-    if (!chargeId || expiresAt) return
-    checkCharge()
-    let attempts = 0
-    const interval = setInterval(() => {
-      if (++attempts > 225) { clearInterval(interval); setError('ยังไม่ได้รับการยืนยัน กรุณากดตรวจสอบอีกครั้ง'); return }
-      checkCharge()
-    }, 4000)
-    return () => clearInterval(interval)
-  }, [chargeId, expiresAt, checkCharge])
-
-  const createPayment = async (token?: string) => {
+  }
+  async function start() {
+    if (busy) return
     setBusy(true); setError('')
     try {
-      const path = method === 'card' ? 'create' : method
-      const result = await request(`/api/payment/${path}`, { plan: MEMBERSHIP_PLAN, ...(token ? { token } : {}), ...(method === 'truemoney' ? { phone: phone.replace(/\D/g, '') } : {}) })
-      if (!result.chargeId) throw new Error('payment_failed')
-      sessionStorage.setItem(PENDING_KEY, result.chargeId)
-      setChargeId(result.chargeId); setQr(result.qrCode || '')
-      if (result.success && result.expiresAt) {
-        setExpiresAt(result.expiresAt); sessionStorage.removeItem(PENDING_KEY)
-      } else if (result.authorizeUri) {
-        const destination = new URL(result.authorizeUri)
-        if (destination.protocol !== 'https:') throw new Error('payment_failed')
-        window.location.assign(destination.href)
-      }
-    } catch (e: any) { setError(messages[e.message] || 'ชำระเงินไม่สำเร็จ กรุณาลองใหม่') }
+      const result = await send('/api/payment/slip/order')
+      setOrder(result.order); setReceiver(result.receiver)
+      sessionStorage.setItem(PENDING_ORDER, result.order.id)
+    } catch (e: any) { setError(messages[e.message] || messages.order_unavailable) }
     finally { setBusy(false) }
   }
-
-  const startPayment = async () => {
-    setError('')
-    const { data } = await supabase.auth.getSession()
-    if (!data.session) { router.push('/auth'); return }
-    if (method === 'truemoney' && !/^0\d{9}$/.test(phone.replace(/\D/g, ''))) { setError('กรุณาใส่เบอร์ TrueMoney 10 หลัก'); return }
-    if (method !== 'card') { await createPayment(); return }
-    if (!sdkReady || !publicKey || !window.OmiseCard) { setError('ระบบบัตรยังไม่พร้อม กรุณาเลือก PromptPay'); return }
-    window.OmiseCard.configure({ publicKey })
-    window.OmiseCard.open({ frameLabel: 'เซียนหัว Xianhua', submitLabel: 'ชำระ 59 บาท', currency: 'THB', amount: 5900,
-      onCreateTokenSuccess: (token: string) => { createPayment(token) },
-    })
+  async function submit() {
+    if (busy || !file || !order || !consent) return
+    setBusy(true); setError('')
+    try {
+      const form = new FormData(); form.set('orderId', order.id); form.set('image', file)
+      const result = await send('/api/payment/slip/verify', form)
+      if (!result.success || !result.expiresAt) throw new Error('activation_pending')
+      setExpiresAt(result.expiresAt); setFile(null)
+      sessionStorage.removeItem(PENDING_ORDER)
+    } catch (e: any) { setError(messages[e.message] || messages.verification_unavailable) }
+    finally { setBusy(false) }
   }
-
-  return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white">
-      <Header />
-      <main className="max-w-xl mx-auto px-4 py-12">
-        <h1 className="text-3xl font-bold text-center mb-2">สมาชิกเซียนหัว</h1>
-        <p className="text-gray-400 text-center mb-8">ดูเต็มตอน เลือกความชัดได้ตามวิดีโอและอุปกรณ์</p>
-        {error && <p role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 mb-5 text-sm text-red-200">{error}</p>}
-        {expiresAt ? (
-          <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-8 text-center">
-            <h2 className="text-2xl font-bold mb-3">เปิดสมาชิกเรียบร้อยแล้ว</h2>
-            <p className="text-gray-300 mb-6">ใช้งานได้ถึง {new Date(expiresAt).toLocaleString('th-TH')}</p>
-            <button onClick={() => router.push('/series')} className="px-6 py-3 rounded-full bg-purple-600 font-semibold">ไปดูซีรีส์</button>
-          </section>
-        ) : chargeId ? (
-          <section className="rounded-2xl border border-white/10 p-6 text-center">
-            <h2 className="text-xl font-bold mb-2">ชำระค่าสมาชิก 59 บาท</h2>
-            {qr && <img src={qr} alt="QR PromptPay สำหรับชำระ 59 บาท" className="w-64 h-64 mx-auto my-5 bg-white rounded-xl p-2" />}
-            <p className="text-gray-300 my-5" role="status">กำลังรอการยืนยันจากระบบชำระเงิน สมาชิกจะเปิดหลังตรวจสอบยอดสำเร็จ</p>
-            <button onClick={checkCharge} className="px-5 py-3 rounded-full bg-purple-600">ตรวจสอบการชำระเงินอีกครั้ง</button>
-            <p className="text-xs text-gray-500 mt-4">ยังไม่ต้องชำระซ้ำ หากตัดเงินแล้วให้รอการยืนยัน</p>
-          </section>
-        ) : (
-          <section className="rounded-2xl border border-purple-500/50 bg-purple-500/5 p-6">
-            <h2 className="text-xl font-semibold">สมาชิกดูวิดีโอเต็มตอน</h2>
-            <p className="text-5xl font-bold my-5">{MEMBERSHIP_PRICE_BAHT}<span className="text-base text-gray-400 font-normal"> บาท / 1 เดือน</span></p>
-            <ul className="space-y-2 text-gray-300 text-sm mb-5">
-              <li>✓ ดูวิดีโอเต็มตอนได้ทุกเรื่อง</li>
-              <li>✓ เลือกความชัดสูงสุดตามต้นฉบับ รวม 4K เมื่อรองรับ</li>
-              <li>✓ ต่ออายุล่วงหน้าได้ โดยเพิ่มจากวันหมดอายุเดิม</li>
-            </ul>
-            <p className="text-sm text-gray-400 mb-6">ไม่เป็นสมาชิก ดูตัวอย่างฟรีได้ 4 นาที ความชัดสูงสุด 480p</p>
-            <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
-            <div className="grid grid-cols-3 gap-2 mb-4" aria-label="วิธีชำระเงิน">
-              <button aria-pressed={method === 'promptpay'} onClick={() => setMethod('promptpay')} className={`rounded-xl border p-3 ${method === 'promptpay' ? 'border-purple-400 bg-purple-500/20' : 'border-white/10'}`}><PromptPayIcon size={28} /><span className="block text-xs mt-2">PromptPay</span></button>
-              <button aria-pressed={method === 'card'} onClick={() => setMethod('card')} className={`rounded-xl border p-3 ${method === 'card' ? 'border-purple-400 bg-purple-500/20' : 'border-white/10'}`}><span className="flex gap-1"><VisaIcon size={28} /><MastercardIcon size={22} /></span><span className="block text-xs mt-2">บัตรเครดิต</span></button>
-              <button aria-pressed={method === 'truemoney'} onClick={() => setMethod('truemoney')} className={`rounded-xl border p-3 ${method === 'truemoney' ? 'border-purple-400 bg-purple-500/20' : 'border-white/10'}`}><TrueMoneyIcon size={28} /><span className="block text-xs mt-2">TrueMoney</span></button>
-            </div>
-            {method === 'truemoney' && <input aria-label="เบอร์ TrueMoney" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="เบอร์ TrueMoney 10 หลัก" className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 mb-4" />}
-            {paymentsAvailable === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบชำระเงินจริงยังไม่พร้อม กรุณาติดต่อผู้ดูแล</p>}
-            <button disabled={busy || paymentsAvailable !== true} onClick={startPayment} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 59 บาท'}</button>
-          </section>
-        )}
-      </main>
-    </div>
-  )
+  return <div className="min-h-screen bg-[#0a0a0f] text-white">
+    <Header />
+    <main className="max-w-xl mx-auto px-4 py-12">
+      <h1 className="text-3xl font-bold text-center mb-2">สมาชิกเซียนหัว</h1>
+      <p className="text-gray-400 text-center mb-8">ดูเต็มตอน เลือกความชัดได้ตามวิดีโอและอุปกรณ์</p>
+      {error && <p role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 mb-5 text-sm text-red-200">{error}</p>}
+      {expiresAt ? <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-8 text-center">
+        <h2 className="text-2xl font-bold mb-3">เปิดสมาชิกเรียบร้อยแล้ว</h2>
+        <p className="text-gray-300 mb-6">ใช้งานได้ถึง {new Date(expiresAt).toLocaleString('th-TH')}</p>
+        <button onClick={() => router.push('/series')} className="px-6 py-3 rounded-full bg-purple-600 font-semibold">ไปดูซีรีส์</button>
+      </section> : order && receiver ? <section className="rounded-2xl border border-purple-500/30 p-6">
+        <h2 className="text-xl font-bold mb-4">โอน 59 บาท แล้วแนบสลิป</h2>
+        {now >= Date.parse(order.expires_at) ? <p role="status" className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200">หมดเวลาโอนสำหรับรายการนี้แล้ว หากโอนก่อนเวลาที่กำหนด ยังส่งสลิปเดิมได้ภายในช่วงตรวจสอบ กรุณาอย่าโอนซ้ำ</p> : <dl className="space-y-2 text-sm bg-white/5 p-4 rounded-xl">
+          <div><dt className="text-gray-400">ธนาคาร</dt><dd>{receiver.bankName}</dd></div>
+          <div><dt className="text-gray-400">ชื่อบัญชีผู้รับ</dt><dd>{receiver.name}</dd></div>
+          <div><dt className="text-gray-400">เลขบัญชี</dt><dd className="text-xl font-mono select-all break-all">{receiver.account}</dd></div>
+          <div><dt className="text-gray-400">ยอดโอน</dt><dd className="text-xl font-bold">59.00 บาท</dd></div>
+        </dl>}
+        <p className="text-sm text-gray-300 mt-4">โอนก่อน {new Date(order.expires_at).toLocaleString('th-TH')} และแนบสลิปภายใน 15 นาทีหลังเวลานี้</p>
+        <p className="text-xs text-gray-400 mt-2 mb-5">หากโอนแล้วอย่าโอนซ้ำ เก็บสลิปเดิมไว้ส่งใหม่หรือติดต่อผู้ดูแลได้</p>
+        <p className="text-xs text-gray-500 mb-4">เลขรายการ: {order.id}</p>
+        <label className="block text-sm font-semibold mb-2" htmlFor="payment-slip">สลิปจากแอปธนาคาร (JPG, PNG, WebP ไม่เกิน 3 MB)</label>
+        <input id="payment-slip" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => {
+          const selected = e.target.files?.[0] || null
+          if (selected && (selected.size > 3 * 1024 * 1024 || !['image/jpeg','image/png','image/webp'].includes(selected.type))) { setError(messages.invalid_slip_file); setFile(null); e.target.value = ''; return }
+          setFile(selected); setError('')
+        }} className="block w-full text-sm text-gray-300 mb-4 file:mr-3 file:rounded-full file:border-0 file:bg-purple-600 file:px-4 file:py-2 file:text-white" />
+        <label className="flex items-start gap-3 text-xs text-gray-400 mb-5"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} className="mt-1" />ยินยอมส่งสลิปให้ EasySlip เพื่อตรวจสอบรายการโอนและเปิดสมาชิกอัตโนมัติ</label>
+        <button disabled={busy || !file || !consent} onClick={submit} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังตรวจสอบสลิป...' : 'ตรวจสลิปและเปิดสมาชิก'}</button>
+        <p className="text-xs text-gray-500 mt-4">เปิดสิทธิ์หลังตรวจสอบสำเร็จเท่านั้น หากธนาคารยังไม่ยืนยัน ระบบจะให้รอหรือลองใหม่</p>
+      </section> : <section className="rounded-2xl border border-purple-500/50 bg-purple-500/5 p-6">
+        <h2 className="text-xl font-semibold">สมาชิกดูวิดีโอเต็มตอน</h2>
+        <p className="text-5xl font-bold my-5">59<span className="text-base text-gray-400 font-normal"> บาท / 1 เดือน</span></p>
+        <ul className="space-y-2 text-gray-300 text-sm mb-5"><li>✓ ดูวิดีโอเต็มตอนได้ทุกเรื่อง</li><li>✓ เลือกความชัดสูงสุดตามต้นฉบับ รวม 4K เมื่อรองรับ</li><li>✓ ต่ออายุเพิ่มจากวันหมดอายุเดิม</li></ul>
+        <p className="text-sm text-gray-300 mb-3">โอนเงิน → แนบสลิป → ตรวจสอบและเปิดสมาชิกอัตโนมัติ</p>
+        <p className="text-sm text-gray-400 mb-3">ไม่เป็นสมาชิก ดูตัวอย่างฟรีได้ 4 นาที ความชัดสูงสุด 480p</p>
+        <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
+        {available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
+        <button disabled={busy || available !== true} onClick={start} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 59 บาท'}</button>
+      </section>}
+    </main>
+  </div>
 }

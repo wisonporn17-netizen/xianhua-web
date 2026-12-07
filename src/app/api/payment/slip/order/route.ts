@@ -1,0 +1,26 @@
+import { authenticatedUser, serverSupabase } from '@/lib/serverAuth'
+import { paymentJson } from '@/lib/payments'
+import { slipConfigured, slipReceiver } from '@/lib/easyslip'
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export async function GET(req: Request) {
+  try {
+    const db = serverSupabase(), user = await authenticatedUser(req, db)
+    if (!user) return paymentJson({ error: 'login' }, 401)
+    const id = new URL(req.url).searchParams.get('id') || ''
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return paymentJson({ error: 'invalid_order' }, 400)
+    const { data, error } = await db.from('membership_slip_orders').select('id,status,created_at,expires_at,granted_until').eq('id', id).eq('user_id', user.id).single()
+    if (error || !data) return paymentJson({ error: 'order_unavailable' }, 404)
+    return paymentJson({ order: data, receiver: slipReceiver(), amount: 59 })
+  } catch { return paymentJson({ error: 'order_unavailable' }, 503) }
+}
+export async function POST(req: Request) {
+  try {
+    const db = serverSupabase(), user = await authenticatedUser(req, db)
+    if (!user) return paymentJson({ error: 'login' }, 401)
+    if (!slipConfigured()) return paymentJson({ error: 'slip_not_configured' }, 503)
+    const { data, error } = await db.rpc('create_slip_membership_order', { p_user_id: user.id })
+    if (error || !data?.id) return paymentJson({ error: error?.message === 'order_rate_limit' ? 'too_many_orders' : 'order_unavailable' }, error?.message === 'order_rate_limit' ? 429 : 503)
+    return paymentJson({ order: data, receiver: slipReceiver(), amount: 59 })
+  } catch { return paymentJson({ error: 'order_unavailable' }, 503) }
+}
