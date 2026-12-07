@@ -1,11 +1,14 @@
 import { paymentJson } from '@/lib/payments'
 import { serverSupabase } from '@/lib/serverAuth'
-import { slipConfigured } from '@/lib/easyslip'
+import { checkSlipConnection } from '@/lib/easyslip'
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+export const maxDuration = 30
 export async function GET() {
   let available = false
-  if (slipConfigured()) {
+  const status = await checkSlipConnection()
+  if (status === 'ready') {
     try { const { error } = await serverSupabase().from('membership_slip_orders').select('id').limit(1); available = !error } catch {}
   }
-  return paymentJson({ available, amount: 79 })
+  return paymentJson({ available, amount: 79, status: status === 'ready' && !available ? 'database_unavailable' : status })
 }

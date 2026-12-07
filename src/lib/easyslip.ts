@@ -60,3 +60,38 @@ export function allowedSlipImage(bytes: Uint8Array, type: string) {
   if (type === 'image/webp') return Buffer.from(bytes.slice(0,4)).toString() === 'RIFF' && Buffer.from(bytes.slice(8,12)).toString() === 'WEBP'
   return false
 }
+
+type ConnectionStatus = 'ready' | 'not_configured' | 'provider_unavailable' | 'package_unavailable' | 'account_mismatch'
+let connectionCheck: Promise<ConnectionStatus> | null = null
+let connectionCheckedUntil = 0
+
+// Read-only checks before inviting a customer to transfer money. Keep all
+// provider responses private and coalesce checks on each warm server instance.
+export function checkSlipConnection(): Promise<ConnectionStatus> {
+  if (!slipConfigured()) return Promise.resolve('not_configured')
+  if (connectionCheck && Date.now() < connectionCheckedUntil) return connectionCheck
+  connectionCheckedUntil = Date.now() + 60000
+  connectionCheck = (async (): Promise<ConnectionStatus> => {
+    const key = process.env.EASYSLIP_API_KEY!.trim(), receiver = slipReceiver()!
+    async function read(path: string) {
+      const response = await fetch(`https://api.easyslip.com/v2${path}`, {
+        headers: { Authorization: `Bearer ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(10000),
+      })
+      const result = await response.json()
+      if (!response.ok || result?.success !== true) throw new Error('Provider unavailable')
+      return result.data
+    }
+    try {
+      const info = await read('/info')
+      const quota = info?.application?.quota
+      const unlimited = quota?.remaining === null && quota?.max === null
+      const remaining = typeof quota?.remaining === 'number' && Number.isFinite(quota.remaining) && quota.remaining > 0
+      const expiry = Date.parse(info?.application?.autoRenew?.expiresAt || '')
+      if (info?.branch?.isActive !== true || (!unlimited && !remaining) || !Number.isFinite(expiry) || expiry <= Date.now()) return 'package_unavailable'
+      const accounts = await read(`/bank-accounts?bankCode=${encodeURIComponent(receiver.bankCode)}&limit=100`)
+      if (!Array.isArray(accounts?.items) || !accounts.items.some((account: any) => account.bankCode === receiver.bankCode && digits(account.bankNumber) === receiver.account)) return 'account_mismatch'
+      return 'ready'
+    } catch { return 'provider_unavailable' }
+  })()
+  return connectionCheck
+}

@@ -21,3 +21,14 @@ test('duplicate transaction and database grant failure never report success',asy
 test('already completed order is idempotent and never grants a second month',async()=>{const h=routeHarness({claimed:{...order,status:'paid',granted_until:'2027-01-07T00:00:00Z'}});const r=await h.route.POST(h.req);assert.equal(r.body.success,true);assert.equal(h.calls.length,1)})
 
 test('old 59-baht receipt cannot activate the current 79-baht membership',()=>{const r=valid();r.data.amountInSlip=59;r.data.rawSlip.amount.amount=59;r.data.rawSlip.amount.local.amount=59;assert.throws(()=>lib.validateVerifiedSlip(r,order),/wrong_amount/)})
+function connectionHarness({remaining=50,active=true,expired=false,account='1234567890',bank='014',offline=false}={}) {
+  const calls=[]
+  const info={branch:{isActive:active},application:{quota:{remaining,max:50},autoRenew:{expiresAt:new Date(Date.now()+(expired?-60000:60000)).toISOString()}}}
+  const module=load('src/lib/easyslip.ts',{'./membership':{MEMBERSHIP_PRICE_BAHT:79}},{fetch:async(url)=>{calls.push(url);if(offline)throw Error('offline');return {ok:true,json:async()=>({success:true,data:url.endsWith('/info')?info:{items:[{bankCode:bank,bankNumber:account}]}})}}})
+  return {module,calls}
+}
+test('checkout readiness verifies active provider, remaining quota and the exact registered receiver',async()=>{const h=connectionHarness();assert.equal(await h.module.checkSlipConnection(),'ready');assert.equal(h.calls.length,2);assert.ok(h.calls[1].includes('bankCode=014'))})
+test('inactive, expired or exhausted EasySlip packages keep checkout closed',async()=>{for(const config of [{remaining:0},{active:false},{expired:true}]){const h=connectionHarness(config);assert.equal(await h.module.checkSlipConnection(),'package_unavailable');assert.equal(h.calls.length,1)}})
+test('unregistered receiver or wrong bank cannot open checkout',async()=>{for(const config of [{account:'9999999999'},{bank:'004'}]){const h=connectionHarness(config);assert.equal(await h.module.checkSlipConnection(),'account_mismatch')}})
+test('provider availability failures keep checkout closed',async()=>{const h=connectionHarness({offline:true});assert.equal(await h.module.checkSlipConnection(),'provider_unavailable')})
+test('concurrent readiness requests share a cached read-only check',async()=>{const h=connectionHarness();const results=await Promise.all([h.module.checkSlipConnection(),h.module.checkSlipConnection(),h.module.checkSlipConnection()]);assert.deepEqual(results,['ready','ready','ready']);assert.equal(h.calls.length,2);assert.equal(await h.module.checkSlipConnection(),'ready');assert.equal(h.calls.length,2)})

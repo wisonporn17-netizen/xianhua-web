@@ -15,7 +15,7 @@ The membership page now accepts bank transfer receipts through EasySlip Develope
    - Existing Supabase server credentials must remain configured.
 4. Before opening public registration, verify the provider account, account registration, quota, and an actual receipt in a controlled owner-performed payment. No real payment or paid provider request has been performed by the agent.
 
-Missing credentials or recipient settings keep signup disabled and prevent displaying transfer details. No keys, bank account information, or receipt images belong in git or chat. Bank account details configured here are deliberately displayed only to authenticated customers who create their payment order. The upload page explicitly discloses transmission of the receipt to EasySlip.
+Missing credentials or recipient settings keep signup disabled and prevent displaying transfer details. Before enabling checkout or creating an order, the server also checks the actual EasySlip connection, branch status, package expiry, remaining quota, and exact registered receiving bank/account using read-only API requests. Checks share a 60-second cache on each warm server instance; raw provider account data is never returned by the public configuration endpoint. No keys, bank account information, or receipt images belong in git or chat. Bank account details configured here are deliberately displayed only to authenticated customers who create their payment order. The upload page explicitly discloses transmission of the receipt to EasySlip.
 
 ## Flow and safeguards
 
