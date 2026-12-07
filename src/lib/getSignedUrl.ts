@@ -23,16 +23,18 @@ export async function getSignedAudioUrl(originalUrl: string): Promise<string> {
 }
 
 // ใช้กับวิดีโอ: ถ้าเซ็นลิงก์ไม่สำเร็จให้คืน null (ไม่ถอยกลับไปใช้ลิงก์เดิม)
-export async function getSignedUrlStrict(originalUrl: string): Promise<string | null> {
+export async function getSignedUrlStrict(originalUrl: string, expiresIn = 4 * 3600): Promise<string | null> {
   try {
     const url = new URL(originalUrl)
     const key = decodeURIComponent(url.pathname.slice(1))
 
     // วิธีหลัก: เซ็นลิงก์เองด้วยคีย์ R2 (S3 API) — ไม่ต้องพึ่ง Worker
     if (r2Configured()) {
-      return presignR2Get(key, 4 * 3600)
+      return presignR2Get(key, expiresIn)
     }
 
+    // The legacy Worker cannot enforce a caller-supplied expiry.
+    if (expiresIn !== 4 * 3600) return null
     // สำรอง: เรียก Worker เดิม
     const response = await fetch(
       `https://xianhua-signed-url.wisonporn2517.workers.dev/?key=${encodeURIComponent(key)}`,

@@ -6,8 +6,10 @@ export function getMuxPlaybackId(sourceUrl: string): string | null {
   return match?.[1] ?? null
 }
 
-export function signMuxPlayback(playbackId: string, expiresAt: number): string {
-  return signMuxToken(playbackId, expiresAt, 'v')
+export function signMuxPlayback(playbackId: string, expiresAt: number, preview = false): string {
+  return signMuxToken(playbackId, expiresAt, 'v', preview ? {
+    max_resolution: '480p', asset_start_time: 0, asset_end_time: 240,
+  } : {})
 }
 
 export function signMuxDrmLicense(playbackId: string, expiresAt: number): string {
@@ -20,7 +22,7 @@ export function isMuxDrmPlayback(playbackId: string): boolean {
     .some((id) => id.trim() === playbackId)
 }
 
-function signMuxToken(playbackId: string, expiresAt: number, audience: 'v' | 'd'): string {
+function signMuxToken(playbackId: string, expiresAt: number, audience: 'v' | 'd', modifiers: Record<string, string | number> = {}): string {
   const keyId = process.env.MUX_SIGNING_KEY_ID?.trim()
   const encodedKey = process.env.MUX_SIGNING_PRIVATE_KEY?.trim()
   if (!keyId || !encodedKey) throw new Error('Mux signing configuration is missing')
@@ -32,6 +34,7 @@ function signMuxToken(playbackId: string, expiresAt: number, audience: 'v' | 'd'
     sub: playbackId,
     aud: audience,
     exp: expiresAt,
+    ...modifiers,
   })).toString('base64url')
   const message = `${header}.${payload}`
   const signature = sign('RSA-SHA256', Buffer.from(message), privateKey).toString('base64url')

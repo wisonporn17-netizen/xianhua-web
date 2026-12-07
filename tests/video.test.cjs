@@ -15,7 +15,7 @@ function load(relativePath, mocks = {}, env = {}) {
   })
   const exports = {}
   vm.runInNewContext(outputText, {
-    exports, Buffer, process: { env },
+    exports, Buffer, URL, Headers, process: { env },
     require(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       if (name === 'server-only') return {}
@@ -66,7 +66,7 @@ async function video(options = {}) {
       return {
         select() { return this }, eq() { return this },
         async single() {
-          return { data: table === 'video_episodes' ? ep : table === 'profiles' ? options.profile || null : { video_url: options.source === undefined ? 'https://stream.mux.com/testPlayback.m3u8' : options.source } }
+          return { data: table === 'video_episodes' ? ep : table === 'profiles' ? options.profile || null : { video_url: options.source === undefined ? 'https://stream.mux.com/testPlayback.m3u8' : options.source, preview_url: options.previewUrl } }
         },
       }
     },
@@ -77,7 +77,8 @@ async function video(options = {}) {
     'next/server': { NextResponse: { json(body, init) { return { body, ...init } } } },
     '@supabase/supabase-js': { createClient() { return admin } },
     '@/lib/muxPlayback': mux(config),
-    '@/lib/getSignedUrl': { async getSignedUrlStrict() { calls.push('r2-sign'); return options.r2Failure ? null : 'https://r2.test/signed' } },
+    '@/lib/membership': load('src/lib/membership.ts'),
+    '@/lib/getSignedUrl': { async getSignedUrlStrict(url) { calls.push(['r2-url', url]); calls.push('r2-sign'); return options.r2Failure ? null : 'https://r2.test/signed' } },
   }, config)
   const response = await route.GET({ headers: new Headers(options.token ? { authorization: `Bearer ${options.token}` } : {}) }, { params: { episodeId: 'test-ep' } })
   assert.equal(response.headers['Cache-Control'], 'no-store')
@@ -91,7 +92,7 @@ test('unconfigured video API returns 503 without querying a database', async () 
   assert.deepEqual(r.calls, [])
 })
 test('unknown episode returns 404', async () => assert.equal((await video({ episode: null })).status, 404))
-test('free Mux episode returns a signed token without login', async () => {
+test('anonymous Mux viewers receive a signed 4-minute 480p preview', async () => {
   const r = await video()
   assert.equal(r.status, 200)
   assert.equal(r.body.provider, 'mux')
@@ -99,26 +100,35 @@ test('free Mux episode returns a signed token without login', async () => {
   assert.ok(decode(r.body.token).exp > Date.now() / 1000)
   assert.ok(!r.calls.includes('r2-sign'))
 })
-test('member and premium episodes reject anonymous users before reading sources', async () => {
-  for (const level of ['member', 'premium']) {
+test('all legacy access levels now give anonymous users a server-limited preview', async () => {
+  for (const level of ['free', 'member', 'premium']) {
     const r = await video({ level })
-    assert.equal(r.status, 401)
-    assert.ok(!r.calls.includes('video_sources'))
+    assert.equal(r.status, 200)
+    assert.equal(r.body.preview, true)
+    assert.equal(r.body.previewSeconds, 240)
+    assert.equal(r.body.maxResolution, '480p')
+    const claims = decode(r.body.token)
+    assert.equal(claims.max_resolution, '480p')
+    assert.equal(claims.asset_start_time, 0)
+    assert.equal(claims.asset_end_time, 240)
+    assert.ok(claims.exp <= Date.now() / 1000 + 900)
   }
 })
-test('invalid login token is rejected', async () => assert.equal((await video({ level: 'member', token: 'invalid' })).status, 401))
-test('logged in member can watch member episodes', async () => assert.equal((await video({ level: 'member', token: 'valid', user: { id: 'member' } })).status, 200))
-test('premium episodes reject absent, disabled, expired, or invalid membership', async () => {
+test('invalid session, ordinary login, and expired membership cannot obtain full playback', async () => {
   for (const profile of [null, { is_premium: false, premium_until: '2099-01-01' }, { is_premium: true, premium_until: '2020-01-01' }, { is_premium: true, premium_until: 'invalid' }]) {
-    const r = await video({ level: 'premium', token: 'valid', user: { id: 'member' }, profile })
-    assert.equal(r.status, 403)
-    assert.ok(!r.calls.includes('video_sources'))
+    const r = await video({ token: 'valid', user: { id: 'member' }, profile })
+    assert.equal(r.body.preview, true)
+    assert.equal(decode(r.body.token).asset_end_time, 240)
   }
+  assert.equal((await video({ token: 'invalid' })).body.preview, true)
 })
 test('premium token never outlives membership', async () => {
   const until = new Date(Date.now() + 600000).toISOString()
   const r = await video({ level: 'premium', token: 'valid', user: { id: 'member' }, profile: { is_premium: true, premium_until: until } })
   assert.equal(r.status, 200)
+  assert.equal(r.body.preview, false)
+  assert.equal(decode(r.body.token).asset_end_time, undefined)
+  assert.equal(decode(r.body.token).max_resolution, undefined)
   assert.equal(decode(r.body.token).exp, Math.floor(Date.parse(until) / 1000))
 })
 test('admin can preview premium episodes', async () => assert.equal((await video({ level: 'premium', token: 'valid', user: { id: 'admin', email: 'wisonporn2517@gmail.com' } })).status, 200))
@@ -128,12 +138,30 @@ test('missing video and missing Mux key fail closed', async () => {
   assert.equal(r.status, 502)
   assert.equal(r.body.error, 'sign_failed')
 })
-test('existing R2 episodes still use the R2 signer and fail closed on signing error', async () => {
-  const r = await video({ source: 'https://r2.test/episode.mp4' })
+test('R2 anonymous preview uses only the separate physical clip', async () => {
+  const r = await video({ source: 'https://r2.test/full.mp4', previewUrl: 'https://r2.test/preview.mp4' })
   assert.equal(r.status, 200)
-  assert.equal(r.body.url, 'https://r2.test/signed')
-  assert.ok(r.calls.includes('r2-sign'))
-  assert.equal((await video({ source: 'https://r2.test/episode.mp4', r2Failure: true })).status, 502)
+  assert.equal(r.body.preview, true)
+  assert.ok(r.calls.some(c => Array.isArray(c) && c[1] === 'https://r2.test/preview.mp4'))
+  assert.ok(!r.calls.some(c => Array.isArray(c) && c[1] === 'https://r2.test/full.mp4'))
+})
+test('R2 missing or identical preview fails closed without signing the full source', async () => {
+  for (const previewUrl of [null, '', 'https://r2.test/full.mp4']) {
+    const r = await video({ source: 'https://r2.test/full.mp4', previewUrl })
+    assert.equal(r.status, 402)
+    assert.ok(!r.calls.includes('r2-sign'))
+    assert.equal(r.body.url, undefined)
+  }
+})
+test('R2 paid member receives full source, and signer failure never leaks its public URL', async () => {
+  const paid = { token: 'valid', user: { id: 'member' }, profile: { is_premium: true, premium_until: '2099-01-01' }, source: 'https://r2.test/full.mp4' }
+  const r = await video(paid)
+  assert.equal(r.status, 200)
+  assert.equal(r.body.preview, false)
+  assert.ok(r.calls.some(c => Array.isArray(c) && c[1] === paid.source))
+  const failed = await video({ ...paid, r2Failure: true })
+  assert.equal(failed.status, 502)
+  assert.equal(failed.body.url, undefined)
 })
 
 const drmEnv = { ...env, MUX_DRM_PLAYBACK_IDS: ' otherPlayback, testPlayback ', MUX_REQUIRE_DRM_FOR_PREMIUM: 'true' }
@@ -170,16 +198,13 @@ test('authorized DRM playback returns separate playback and license tokens cappe
   assert.ok(!r.calls.includes('r2-sign'))
 })
 
-test('DRM does not issue tokens to anonymous or expired premium users', async () => {
-  const anonymous = await video({ env: drmEnv, level: 'premium' })
-  const expired = await video({ ...premiumViewer, env: drmEnv, profile: { is_premium: true, premium_until: '2020-01-01' } })
-  assert.equal(anonymous.status, 401)
-  assert.equal(expired.status, 403)
-  for (const r of [anonymous, expired]) {
-    assert.equal(r.body.token, undefined)
-    assert.equal(r.body.drmToken, undefined)
-    assert.ok(!r.calls.includes('video_sources'))
-  }
+test('DRM preview playback retains its server-side time and quality limits', async () => {
+  const r = await video({ env: drmEnv })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.preview, true)
+  assert.equal(decode(r.body.token).asset_end_time, 240)
+  assert.equal(decode(r.body.token).max_resolution, '480p')
+  assert.equal(decode(r.body.drmToken).aud, 'd')
 })
 
 test('strict premium DRM rejects both unlisted Mux and legacy R2 sources without fallback', async () => {
@@ -211,7 +236,7 @@ test('standard signed Mux and free R2 playback remain compatible', async () => {
   const signed = await video()
   assert.equal(signed.status, 200)
   assert.equal(signed.body.drmToken, undefined)
-  const free = await video({ env: drmEnv, source: 'https://r2.test/free.mp4' })
+  const free = await video({ env: drmEnv, source: 'https://r2.test/free.mp4', previewUrl: 'https://r2.test/preview.mp4' })
   assert.equal(free.status, 200)
   assert.equal(free.body.url, 'https://r2.test/signed')
 })

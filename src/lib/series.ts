@@ -54,7 +54,7 @@ export function formatDuration(sec: number): string {
 }
 
 export const ACCESS_LABEL: Record<AccessLevel, string> = {
-  free: 'ดูฟรี',
-  member: 'สมาชิก',
-  premium: 'Premium',
+  free: 'ตัวอย่างฟรี 4 นาที · สมาชิกดูเต็มตอน',
+  member: 'ตัวอย่างฟรี 4 นาที · สมาชิกดูเต็มตอน',
+  premium: 'ตัวอย่างฟรี 4 นาที · สมาชิกดูเต็มตอน',
 };

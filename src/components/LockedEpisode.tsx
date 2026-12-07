@@ -76,7 +76,7 @@ export default function LockedEpisode({ isFree, accessLevel = 'premium', ...prop
         <h3 className="text-white font-bold text-lg mb-2">ตอนสำหรับสมาชิก Premium</h3>
         <p className="text-gray-400 text-sm mb-6 leading-relaxed">
           สมัคร Premium เพื่อฟังตอนนี้<br />
-          เริ่มต้นเพียง 99 บาท/เดือน
+          สมาชิก 59 บาท/เดือน
         </p>
         <Link href="/premium" className="inline-block px-6 py-3 rounded-full bg-yellow-600 hover:bg-yellow-500 text-white font-medium text-sm transition-all">
           สมัคร Premium

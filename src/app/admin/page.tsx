@@ -9,7 +9,7 @@ type Ep = { id: string; series_id: string; ep_num: number; title: string; descri
 type SeriesRow = { id: string; title: string; subtitle: string; description: string; poster_url: string; backdrop_url: string; genres: string[]; is_featured: boolean; video_episodes?: Ep[] }
 
 const emptySeries = () => ({ id: '', title: '', subtitle: '', description: '', poster_url: '', backdrop_url: '', genres: '', is_featured: false })
-const emptyEp = () => ({ id: '', ep_num: 1, title: '', description: '', thumbnail_url: '', video_url: '', duration_min: 0, access_level: 'premium' as Level })
+const emptyEp = () => ({ id: '', ep_num: 1, title: '', description: '', thumbnail_url: '', video_url: '', preview_url: '', duration_min: 0, access_level: 'premium' as Level })
 
 export default function AdminPage() {
   const [list, setList] = useState<SeriesRow[]>([])
@@ -62,12 +62,12 @@ export default function AdminPage() {
   }
 
   const startEditEp = async (e: Ep) => {
-    const { data } = await supabase.from('video_sources').select('video_url').eq('episode_id', e.id).single()
+    const { data } = await supabase.from('video_sources').select('video_url,preview_url').eq('episode_id', e.id).single()
     setEpSeries(e.series_id)
     setEpEditing(true)
     setEpForm({
       id: e.id, ep_num: e.ep_num, title: e.title, description: e.description || '',
-      thumbnail_url: e.thumbnail_url || '', video_url: data?.video_url || '',
+      thumbnail_url: e.thumbnail_url || '', video_url: data?.video_url || '', preview_url: data?.preview_url || '',
       duration_min: Math.round((e.duration_sec || 0) / 60), access_level: e.access_level,
     })
   }
@@ -76,6 +76,8 @@ export default function AdminPage() {
     if (!epSeries) return
     if (!epForm.title) return setMsg('กรุณาใส่ชื่อตอน')
     const videoUrl = epForm.video_url.trim()
+    const previewUrl = epForm.preview_url.trim()
+    if (previewUrl && previewUrl === videoUrl) return setMsg('ลิงก์ตัวอย่างต้องเป็นไฟล์แยกจากวิดีโอเต็ม')
     if (!epEditing && !videoUrl) return setMsg('กรุณาใส่ลิงก์วิดีโอ')
     const id = epForm.id.trim() || `${epSeries}-ep${epForm.ep_num}`
     const { error } = await supabase.from('video_episodes').upsert({
@@ -85,7 +87,7 @@ export default function AdminPage() {
     })
     if (error) return setMsg('Error: ' + error.message)
     if (videoUrl) {
-      const { error: e2 } = await supabase.from('video_sources').upsert({ episode_id: id, video_url: videoUrl })
+      const { error: e2 } = await supabase.from('video_sources').upsert({ episode_id: id, video_url: videoUrl, preview_url: previewUrl || null })
       if (e2) return setMsg('Error (video): ' + e2.message)
     }
     setMsg('✅ บันทึกตอนสำเร็จ')
@@ -167,7 +169,8 @@ export default function AdminPage() {
                   <input className={inp} type="number" placeholder="ตอนที่" value={epForm.ep_num} onChange={(e) => setEpForm({ ...epForm, ep_num: +e.target.value })} />
                   <input className={inp} placeholder="ชื่อตอน" value={epForm.title} onChange={(e) => setEpForm({ ...epForm, title: e.target.value })} />
                   <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ R2 หรือ https://stream.mux.com/PLAYBACK_ID.m3u8" value={epForm.video_url} onChange={(e) => setEpForm({ ...epForm, video_url: e.target.value })} />
-                  <p className="sm:col-span-2 text-xs text-gray-400">สำหรับ Mux ให้ใช้ลิงก์ .m3u8 โดยไม่มีโทเคน หากต้องการป้องกันด้วย DRM ต้องใช้ Playback ID ที่เปิด DRM ใน Mux แล้ว</p>
+                  <p className="sm:col-span-2 text-xs text-gray-400">Mux: ใช้ Signed Playback ID ในลิงก์ .m3u8 โดยไม่มีโทเคน ระบบสร้างตัวอย่าง 4 นาทีไม่เกิน 480p ให้เอง</p>
+                  <input className={inp + ' sm:col-span-2'} placeholder="R2 เท่านั้น: ลิงก์คลิปตัวอย่างแยก ไม่เกิน 4 นาที / 480p" value={epForm.preview_url} onChange={(e) => setEpForm({ ...epForm, preview_url: e.target.value })} />
                   <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ภาพปกตอน (16:9)" value={epForm.thumbnail_url} onChange={(e) => setEpForm({ ...epForm, thumbnail_url: e.target.value })} />
                   <input className={inp} type="number" placeholder="ความยาว (นาที)" value={epForm.duration_min} onChange={(e) => setEpForm({ ...epForm, duration_min: +e.target.value })} />
                   <select className={inp} value={epForm.access_level} onChange={(e) => setEpForm({ ...epForm, access_level: e.target.value as Level })}>
