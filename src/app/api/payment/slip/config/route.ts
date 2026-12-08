@@ -2,6 +2,8 @@ import { paymentJson } from '@/lib/payments'
 import { serverSupabase } from '@/lib/serverAuth'
 import { checkSlipConnection } from '@/lib/easyslip'
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
+export const revalidate = 0
 export const runtime = 'nodejs'
 export const maxDuration = 30
 export async function GET() {

@@ -3,6 +3,8 @@ import { authenticatedUser } from '@/lib/serverAuth'
 import { omiseRequest, paymentJson, settleMembershipCharge } from '@/lib/payments'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
+export const revalidate = 0
 export async function GET(req: NextRequest) {
   try {
     const user = await authenticatedUser(req)

@@ -19,6 +19,7 @@ function load(relativePath, mocks = {}, env = {}) {
     require(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       if (name === 'server-only') return {}
+      if (name === '@/lib/noStoreFetch' && !Object.hasOwn(mocks, name)) return { noStoreFetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) }
       if (name === 'node:crypto') return crypto
       throw new Error(`Unexpected dependency: ${name}`)
     },

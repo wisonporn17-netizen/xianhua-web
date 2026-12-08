@@ -7,7 +7,7 @@ function load(file, mocks = {}, globals = {}) {
   const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
   const exports = {}
   vm.runInNewContext(outputText, { exports, Buffer, URLSearchParams, AbortSignal, process: { env: { OMISE_SECRET_KEY: 'skey_test_mock' } }, ...globals,
-    require(name) { if(name === 'server-only') return {}; if(Object.hasOwn(mocks,name)) return mocks[name]; throw Error(name) },
+    require(name) { if(name === 'server-only') return {}; if(name === '@/lib/noStoreFetch' && !Object.hasOwn(mocks,name)) return { noStoreFetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) }; if(Object.hasOwn(mocks,name)) return mocks[name]; throw Error(name) },
   })
   return exports
 }

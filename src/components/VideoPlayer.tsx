@@ -283,7 +283,7 @@ export default function VideoPlayer(p: Props) {
         <div className="absolute inset-x-0 top-0 aspect-video rounded-2xl bg-black/90 flex flex-col items-center justify-center text-center px-6" role="dialog" aria-modal="true" aria-label="จบตัวอย่างฟรี">
           <h2 className="text-xl font-bold text-white mb-2">ดูตัวอย่างครบแล้ว</h2>
           <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 79 บาท/เดือน</p>
-          {state.viewer && <p className="mb-4 max-w-full break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · สมาชิกทั่วไป` : 'ยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่ชำระแล้ว'}</p>}
+          {state.viewer && <p className="mb-4 max-w-full break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · ${state.viewer.premium ? 'Premium' : 'สมาชิกทั่วไป'}` : 'ยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่ชำระแล้ว'}</p>}
           {state.viewer?.signedIn && <button onClick={copyPlaybackStatus} className="mb-4 text-xs text-purple-200 underline">{supportCopied ? 'คัดลอกแล้ว ส่งให้ผู้ดูแลได้เลย' : 'คัดลอกข้อมูลตรวจสิทธิ์ให้ผู้ดูแล'}</button>}
           {!state.viewer?.signedIn && <Link href="/auth" className="mb-3 rounded-full border border-purple-400 px-6 py-3 text-sm text-white">เข้าสู่ระบบบัญชี Premium</Link>}
           <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 79 บาท/เดือน</Link>

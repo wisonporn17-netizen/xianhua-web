@@ -1,7 +1,11 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+// Never serve auth/membership reads from the persistent Next/Vercel fetch cache.
+export const fetchCache = 'force-no-store'
+export const revalidate = 0
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { noStoreFetch } from '@/lib/noStoreFetch'
 import { getSignedUrlStrict } from '@/lib/getSignedUrl'
 import { getMuxPlaybackId, isMuxDrmPlayback, signMuxPlayback, signMuxDrmLicense } from '@/lib/muxPlayback'
 import { hasActiveMembership, PREVIEW_SECONDS, PREVIEW_RESOLUTION } from '@/lib/membership'
@@ -13,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
   const key = process.env.SUPABASE_SERVICE_KEY?.trim()
   if (!url || !key) return json({ error: 'video_not_configured' }, 503)
-  const serverOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+  const serverOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: noStoreFetch } }
   const admin = createClient(url, key, serverOptions)
   const { data: ep, error: epError } = await admin.from('video_episodes').select('id,access_level,duration_sec').eq('id', params.episodeId).single()
   if (epError) return json({ error: epError.code === 'PGRST116' ? 'not_found' : 'episode_unavailable' }, epError.code === 'PGRST116' ? 404 : 503)

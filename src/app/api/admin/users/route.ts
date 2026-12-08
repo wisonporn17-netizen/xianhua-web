@@ -3,6 +3,8 @@ import { paymentJson } from '@/lib/payments'
 import { hasActiveMembership } from '@/lib/membership'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
+export const revalidate = 0
 export const runtime = 'nodejs'
 
 export async function GET(req: Request) {
