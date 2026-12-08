@@ -13,6 +13,25 @@ export function slipReceiver() {
   return { account, bankCode, name, bankName: process.env.PAYMENT_RECEIVER_BANK_NAME?.trim() || bankCode }
 }
 export function slipConfigured() { return !!process.env.EASYSLIP_API_KEY?.trim() && !!slipReceiver() }
+// Thai bank mini-QR payloads carry country in top-level TLV tag 51. Read only
+// the payload already returned by the bank verification service, never input
+// supplied by a client. Reject malformed or ambiguous TLV data.
+function verifiedPayloadCountry(payload: unknown): string | null {
+  if (typeof payload !== 'string' || payload.length > 256) return null
+  let country: string | null = null
+  for (let offset = 0; offset < payload.length;) {
+    const header = payload.slice(offset, offset + 4)
+    if (!/^\d{4}$/.test(header)) return null
+    const length = Number(header.slice(2)), end = offset + 4 + length
+    if (end > payload.length) return null
+    if (header.slice(0, 2) === '51') {
+      if (country !== null || length !== 2) return null
+      country = payload.slice(offset + 4, end)
+    }
+    offset = end
+  }
+  return country
+}
 
 // The server receives this object directly from EasySlip, never from a client.
 export function validateVerifiedSlip(result: any, order: { created_at: string; expires_at: string }, now = Date.now()) {
@@ -26,7 +45,8 @@ export function validateVerifiedSlip(result: any, order: { created_at: string; e
   // A populated local amount must still agree; foreign currencies never pass.
   const local = raw?.amount?.local
   const emptyLocal = local == null || ((local.currency == null || local.currency === '') && (local.amount == null || local.amount === 0))
-  if (raw?.countryCode !== 'TH' || (!emptyLocal && (local.currency !== 'THB' || local.amount !== MEMBERSHIP_PRICE_BAHT))) throw new SlipError('unsupported_slip_currency', 422)
+  const country = raw?.countryCode === '' || raw?.countryCode == null ? verifiedPayloadCountry(raw?.payload) : raw.countryCode
+  if (country !== 'TH' || (!emptyLocal && (local.currency !== 'THB' || local.amount !== MEMBERSHIP_PRICE_BAHT))) throw new SlipError('unsupported_slip_currency', 422)
   const transferred = Date.parse(raw?.date || '')
   if (!Number.isFinite(transferred) || transferred < Date.parse(order.created_at) || transferred > Date.parse(order.expires_at) || transferred > now + 30000) throw new SlipError('wrong_transfer_time', 422)
   if (typeof raw?.transRef !== 'string' || !/^[A-Za-z0-9_-]{5,128}$/.test(raw.transRef)
