@@ -116,6 +116,7 @@ export default function AdminPage() {
         </div>
 
         {msg && <div className="mb-4 p-3 bg-white/10 rounded text-sm">{msg}</div>}
+        <Link href="/admin/users" className="mb-6 block rounded-xl border border-purple-500/40 bg-purple-500/10 p-5 text-purple-200 hover:bg-purple-500/20">ผู้ใช้และสมาชิก Premium → <span className="mt-1 block text-sm text-gray-400">ดูอีเมลผู้สมัคร สถานะสมาชิก วันหมดอายุ และรายการชำระเงิน</span></Link>
 
         <div className="bg-white/5 rounded-xl p-5 mb-8">
           <h2 className="font-semibold mb-4 text-purple-400">➕ เพิ่ม / แก้ไขซีรีส์</h2>
