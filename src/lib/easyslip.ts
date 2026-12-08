@@ -20,8 +20,13 @@ export function validateVerifiedSlip(result: any, order: { created_at: string; e
   const data = result.data, raw = data?.rawSlip, receiver = slipReceiver()
   if (!receiver || !data?.matchedAccount || digits(data.matchedAccount.bankNumber) !== receiver.account
     || data.matchedAccount.bank?.code !== receiver.bankCode || raw?.receiver?.bank?.id !== receiver.bankCode) throw new SlipError('wrong_receiver', 422)
-  if (data.isAmountMatched !== true || data.amountInSlip !== MEMBERSHIP_PRICE_BAHT || raw?.amount?.amount !== MEMBERSHIP_PRICE_BAHT
-    || raw?.countryCode !== 'TH' || raw?.amount?.local?.currency !== 'THB' || raw?.amount?.local?.amount !== MEMBERSHIP_PRICE_BAHT) throw new SlipError('wrong_amount', 422)
+  if (data.isAmountMatched !== true || data.amountInSlip !== MEMBERSHIP_PRICE_BAHT || raw?.amount?.amount !== MEMBERSHIP_PRICE_BAHT) throw new SlipError('wrong_amount', 422)
+  // The bank-verified domestic transfer amount is authoritative. Some bank
+  // responses omit the supplemental local-currency object or leave it empty.
+  // A populated local amount must still agree; foreign currencies never pass.
+  const local = raw?.amount?.local
+  const emptyLocal = local == null || ((local.currency == null || local.currency === '') && (local.amount == null || local.amount === 0))
+  if (raw?.countryCode !== 'TH' || (!emptyLocal && (local.currency !== 'THB' || local.amount !== MEMBERSHIP_PRICE_BAHT))) throw new SlipError('unsupported_slip_currency', 422)
   const transferred = Date.parse(raw?.date || '')
   if (!Number.isFinite(transferred) || transferred < Date.parse(order.created_at) || transferred > Date.parse(order.expires_at) || transferred > now + 30000) throw new SlipError('wrong_transfer_time', 422)
   if (typeof raw?.transRef !== 'string' || !/^[A-Za-z0-9_-]{5,128}$/.test(raw.transRef)

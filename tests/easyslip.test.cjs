@@ -21,6 +21,8 @@ test('duplicate transaction and database grant failure never report success',asy
 test('already completed order is idempotent and never grants a second month',async()=>{const h=routeHarness({claimed:{...order,status:'paid',granted_until:'2027-01-07T00:00:00Z'}});const r=await h.route.POST(h.req);assert.equal(r.body.success,true);assert.equal(h.calls.length,1)})
 
 test('old 59-baht receipt cannot activate the current 79-baht membership',()=>{const r=valid();r.data.amountInSlip=59;r.data.rawSlip.amount.amount=59;r.data.rawSlip.amount.local.amount=59;assert.throws(()=>lib.validateVerifiedSlip(r,order),/wrong_amount/)})
+test('verified domestic 79-baht transfer accepts omitted or empty supplemental local currency',()=>{for(const local of [undefined,null,{}, {amount:0,currency:''}]){const r=valid();r.data.rawSlip.amount.local=local;assert.equal(lib.validateVerifiedSlip(r,order).transactionKey,'004:BANKREF12345')}})
+test('supplemental currency cannot override bank amount, country or provider match',()=>{for(const mutate of [r=>r.data.rawSlip.countryCode=undefined,r=>r.data.rawSlip.countryCode='US',r=>r.data.rawSlip.amount.local={amount:79,currency:'USD'},r=>r.data.rawSlip.amount.local={amount:1,currency:'THB'},r=>r.data.rawSlip.amount.amount=59,r=>r.data.amountInSlip=59,r=>r.data.isAmountMatched=false]){const r=valid();delete r.data.rawSlip.amount.local;mutate(r);assert.throws(()=>lib.validateVerifiedSlip(r,order))}})
 function connectionHarness({remaining=50,active=true,expired=false,account='1234567890',bank='014',offline=false}={}) {
   const calls=[]
   const info={branch:{isActive:active},application:{quota:{remaining,max:50},autoRenew:{expiresAt:new Date(Date.now()+(expired?-60000:60000)).toISOString()}}}
