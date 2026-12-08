@@ -21,12 +21,15 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   let membershipExpiry = Infinity
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
   if (token) {
-    const { data } = await admin.auth.getUser(token)
+    const { data, error: authError } = await admin.auth.getUser(token)
     const user = data?.user
+    if (authError && authError.status && authError.status >= 500) return json({ error: 'auth_unavailable' }, 503)
+    if (!user) return json({ error: 'login' }, 401)
     if (user) {
       if (ADMIN_EMAILS.includes(user.email || '')) fullAccess = true
       else {
-        const { data: profile } = await admin.from('profiles').select('is_premium,premium_until').eq('id', user.id).single()
+        const { data: profile, error: profileError } = await admin.from('profiles').select('is_premium,premium_until').eq('id', user.id).single()
+        if (profileError && profileError.code !== 'PGRST116') return json({ error: 'membership_unavailable' }, 503)
         fullAccess = hasActiveMembership(profile)
         if (fullAccess) membershipExpiry = Date.parse(profile!.premium_until)
       }

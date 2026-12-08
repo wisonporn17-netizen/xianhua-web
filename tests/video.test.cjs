@@ -66,7 +66,7 @@ async function video(options = {}) {
       return {
         select() { return this }, eq() { return this },
         async single() {
-          return { data: table === 'video_episodes' ? ep : table === 'profiles' ? options.profile || null : { video_url: options.source === undefined ? 'https://stream.mux.com/testPlayback.m3u8' : options.source, preview_url: options.previewUrl } }
+          return { data: table === 'video_episodes' ? ep : table === 'profiles' ? options.profile || null : { video_url: options.source === undefined ? 'https://stream.mux.com/testPlayback.m3u8' : options.source, preview_url: options.previewUrl }, error: table === 'profiles' ? options.profileError : null }
         },
       }
     },
@@ -120,8 +120,11 @@ test('invalid session, ordinary login, and expired membership cannot obtain full
     assert.equal(r.body.preview, true)
     assert.equal(decode(r.body.token).asset_end_time, 240)
   }
-  assert.equal((await video({ token: 'invalid' })).body.preview, true)
+  const invalid = await video({ token: 'invalid' })
+  assert.equal(invalid.status, 401)
+  assert.equal(invalid.body.token, undefined)
 })
+test('membership lookup failure never silently downgrades a paid viewer to preview',async()=>{const r=await video({token:'valid',user:{id:'member'},profileError:{code:'connection_error'}});assert.equal(r.status,503);assert.equal(r.body.token,undefined)})
 test('premium token never outlives membership', async () => {
   const until = new Date(Date.now() + 600000).toISOString()
   const r = await video({ level: 'premium', token: 'valid', user: { id: 'member' }, profile: { is_premium: true, premium_until: until } })

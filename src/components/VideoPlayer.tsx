@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import type { MuxPlayerRefAttributes } from '@mux/mux-player-react'
 import { supabase } from '@/lib/supabase'
 import { PREVIEW_SECONDS } from '@/lib/membership'
+import { requestVideoSource, VideoSourceError } from '@/lib/videoSource'
 
 const MuxVideo = dynamic(async () => {
   const { default: Player } = await import('@mux/mux-player-react')
@@ -48,6 +49,7 @@ export default function VideoPlayer(p: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const muxRef = useRef<MuxPlayerRefAttributes>(null)
   const lastSaved = useRef(0)
+  const resumeAfterUpgrade = useRef<number | null>(null)
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [countdown, setCountdown] = useState<number | null>(null)
@@ -67,36 +69,53 @@ export default function VideoPlayer(p: Props) {
     }
     ;(async () => {
       try {
-        const { data } = await supabase.auth.getSession()
-        const token = data.session?.access_token
-        const res = await fetch(`/api/video/${p.episodeId}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          cache: 'no-store',
-        })
+        const source = await requestVideoSource(p.episodeId)
         if (cancelled) return
-        if (res.ok) {
-          const body = await res.json()
-          if (cancelled) return
-          if (body.provider === 'mux' && typeof body.playbackId === 'string' && typeof body.token === 'string') {
-            if (body.drmToken !== undefined && (typeof body.drmToken !== 'string' || !body.drmToken)) {
-              setState({ kind: 'error' })
-              return
-            }
-            setState({ kind: 'mux', playbackId: body.playbackId, token: body.token, drmToken: body.drmToken, preview: body.preview === true })
-          } else if (typeof body.url === 'string' && body.url) {
-            setState({ kind: 'ready', url: body.url, preview: body.preview === true })
-          } else {
-            setState({ kind: 'error' })
-          }
-        } else if (res.status === 401) setState({ kind: 'login' })
-        else if (res.status === 403 || res.status === 402) setState({ kind: 'premium' })
-        else setState({ kind: 'error' })
-      } catch {
-        if (!cancelled) setState({ kind: 'error' })
+        setState(source)
+      } catch (e) {
+        if (!cancelled) setState({ kind: e instanceof VideoSourceError && e.status === 401 ? 'login' : e instanceof VideoSourceError && [402, 403].includes(e.status) ? 'premium' : 'error' })
       }
     })()
     return () => { cancelled = true }
   }, [p.episodeId, attempt, p.previewMuxSource])
+  useEffect(() => {
+    if (p.previewMuxSource) return
+    let identity: string | null | undefined
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id || null
+      if (identity === undefined) { identity = next; return }
+      if (identity !== next) {
+        identity = next
+        setState({ kind: 'loading' })
+        setAttempt(n => n + 1)
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [p.previewMuxSource])
+  // A customer may pay in another tab while this page still has a 4-minute
+  // preview token. Upgrade only after a fresh server response grants full access.
+  useEffect(() => {
+    if (!isPreview || p.previewMuxSource) return
+    let cancelled = false, checking = false
+    const refresh = async () => {
+      if (checking || document.visibilityState === 'hidden') return
+      checking = true
+      try {
+        const source = await requestVideoSource(p.episodeId)
+        if (!cancelled && !source.preview) {
+          resumeAfterUpgrade.current = (muxRef.current || videoRef.current)?.currentTime || 0
+          setPreviewEnded(false)
+          setState(source)
+        }
+      } catch { /* Keep the current preview; manual retry can display failures. */ }
+      finally { checking = false }
+    }
+    const timer = setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    if (previewEnded) refresh()
+    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
+  }, [isPreview, p.episodeId, p.previewMuxSource, previewEnded])
 
   // นับถอยหลังไปตอนถัดไป
   useEffect(() => {
@@ -139,6 +158,12 @@ export default function VideoPlayer(p: Props) {
     if (!v) return
     if (videoRef.current?.videoHeight) setSourceResolution(videoRef.current.videoHeight)
     if (p.previewMuxSource || isPreview) return
+    if (resumeAfterUpgrade.current !== null) {
+      const position = resumeAfterUpgrade.current
+      resumeAfterUpgrade.current = null
+      if (position > 0 && position < v.duration - 1) v.currentTime = position
+      return
+    }
     try {
       const saved = Number(localStorage.getItem(`xh_pos_${p.episodeId}`) || 0)
       if (saved > 5 && saved < v.duration - 10) v.currentTime = saved
@@ -199,6 +224,7 @@ export default function VideoPlayer(p: Props) {
     <div className="relative">
       {state.kind === 'mux' ? (
         <MuxVideo
+          key={`${state.playbackId}:${isPreview ? 'preview' : 'full'}`}
           playerRef={muxRef}
           playbackId={state.playbackId}
           tokens={{ playback: state.token, drm: state.drmToken }}
@@ -242,12 +268,13 @@ export default function VideoPlayer(p: Props) {
           ? 'ปรับความชัดได้ที่เมนูตั้งค่าในวิดีโอ เลือกอัตโนมัติหรือความละเอียดที่มีให้บริการ'
           : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
       </div>
-      {isPreview && <Link href="/premium" className="inline-block mt-3 text-sm text-purple-300 underline">ดูเต็มตอน — สมาชิก 79 บาท/เดือน</Link>}
+      {isPreview && <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/premium" className="text-purple-300 underline">ดูเต็มตอน — สมาชิก 79 บาท/เดือน</Link><button onClick={() => setAttempt(n => n + 1)} className="text-white underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button></div>}
       {previewEnded && (
         <div className="absolute inset-x-0 top-0 aspect-video rounded-2xl bg-black/90 flex flex-col items-center justify-center text-center px-6" role="dialog" aria-modal="true" aria-label="จบตัวอย่างฟรี">
           <h2 className="text-xl font-bold text-white mb-2">ดูตัวอย่างครบแล้ว</h2>
           <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 79 บาท/เดือน</p>
           <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 79 บาท/เดือน</Link>
+          <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-purple-200 underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button>
           <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-gray-400 underline">ดูตัวอย่างอีกครั้ง</button>
         </div>
       )}
