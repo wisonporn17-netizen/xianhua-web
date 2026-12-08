@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Header from '@/components/Header'
 import { supabase } from '@/lib/supabase'
@@ -20,6 +20,9 @@ const messages: Record<string, string> = {
   slip_unverified: 'ตรวจสอบสลิปไม่ผ่าน กรุณาใช้สลิปต้นฉบับจากแอปธนาคารที่เห็น QR ชัดเจน',
   slip_pending: 'ธนาคารยังไม่ส่งข้อมูลรายการนี้ กรุณารอสักครู่แล้วส่งสลิปเดิมอีกครั้ง ไม่ต้องโอนซ้ำ',
   verification_unavailable: 'บริการตรวจสลิปยังไม่พร้อม กรุณาลองใหม่ภายหลัง ไม่ต้องโอนซ้ำ',
+  verification_timeout: 'การตรวจสอบใช้เวลานาน กรุณารีเฟรชเพื่อดูสถานะก่อนลองใหม่ ไม่ต้องโอนซ้ำ',
+  select_slip: 'กรุณาเลือกไฟล์สลิปอีกครั้งก่อนส่งตรวจ',
+  slip_consent: 'กรุณาติ๊กยินยอมส่งสลิปเพื่อตรวจสอบ',
   activation_pending: 'ยังเปิดสมาชิกไม่ได้ กรุณาลองส่งสลิปเดิมอีกครั้ง ไม่ต้องโอนซ้ำ',
   verification_rate_limit: 'กรุณารออย่างน้อย 10 วินาทีก่อนส่งอีกครั้ง หากครบจำนวนครั้งให้ติดต่อผู้ดูแล',
   order_expired: 'รายการหมดเวลาตรวจสอบแล้ว หากโอนแล้วกรุณาติดต่อผู้ดูแล ไม่ต้องโอนซ้ำ',
@@ -37,6 +40,10 @@ export default function PremiumPage() {
   const [error, setError] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
   const [now, setNow] = useState(0)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [error])
   useEffect(() => {
     fetch('/api/payment/slip/config', { cache: 'no-store' }).then(r => r.json()).then(d => setAvailable(d.available === true)).catch(() => setAvailable(false))
     setNow(Date.now())
@@ -62,12 +69,27 @@ export default function PremiumPage() {
     return () => clearInterval(timer)
   }, [])
   async function send(path: string, body?: FormData) {
-    const { data } = await supabase.auth.getSession()
-    if (!data.session) { router.push('/auth'); throw new Error('login') }
-    const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${data.session.access_token}` }, body })
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error || 'order_unavailable')
-    return result
+    let sessionTimer: ReturnType<typeof setTimeout> | undefined
+    const controller = new AbortController()
+    const requestTimer = setTimeout(() => controller.abort(), 65000)
+    try {
+      const { data } = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise<never>((_, reject) => { sessionTimer = setTimeout(() => reject(new Error('verification_timeout')), 15000) }),
+      ])
+      if (sessionTimer) clearTimeout(sessionTimer)
+      if (!data.session) { router.push('/auth'); throw new Error('login') }
+      const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${data.session.access_token}` }, body, signal: controller.signal })
+      const result = await response.json().catch(() => ({ error: 'verification_unavailable' }))
+      if (!response.ok) throw new Error(result.error || 'order_unavailable')
+      return result
+    } catch (e) {
+      if (controller.signal.aborted) throw new Error('verification_timeout')
+      throw e
+    } finally {
+      clearTimeout(requestTimer)
+      if (sessionTimer) clearTimeout(sessionTimer)
+    }
   }
   async function start() {
     if (busy) return
@@ -80,7 +102,10 @@ export default function PremiumPage() {
     finally { setBusy(false) }
   }
   async function submit() {
-    if (busy || !file || !order || !consent) return
+    if (busy) return
+    if (!file) { setError(messages.select_slip); return }
+    if (!order) { setError(messages.order_unavailable); return }
+    if (!consent) { setError(messages.slip_consent); return }
     setBusy(true); setError('')
     try {
       const form = new FormData(); form.set('orderId', order.id); form.set('image', file)
@@ -96,7 +121,7 @@ export default function PremiumPage() {
     <main className="max-w-xl mx-auto px-4 py-12">
       <h1 className="text-3xl font-bold text-center mb-2">สมาชิกเซียนหัว</h1>
       <p className="text-gray-400 text-center mb-8">ดูเต็มตอน เลือกความชัดได้ตามวิดีโอและอุปกรณ์</p>
-      {error && <p role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 mb-5 text-sm text-red-200">{error}</p>}
+      {error && !order && <p role="alert" ref={errorRef} className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 mb-5 text-sm text-red-200">{error}</p>}
       {expiresAt ? <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-8 text-center">
         <h2 className="text-2xl font-bold mb-3">เปิดสมาชิกเรียบร้อยแล้ว</h2>
         <p className="text-gray-300 mb-6">ใช้งานได้ถึง {new Date(expiresAt).toLocaleString('th-TH')}</p>
@@ -119,7 +144,9 @@ export default function PremiumPage() {
           setFile(selected); setError('')
         }} className="block w-full text-sm text-gray-300 mb-4 file:mr-3 file:rounded-full file:border-0 file:bg-purple-600 file:px-4 file:py-2 file:text-white" />
         <label className="flex items-start gap-3 text-xs text-gray-400 mb-5"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} className="mt-1" />ยินยอมส่งสลิปให้ EasySlip เพื่อตรวจสอบรายการโอนและเปิดสมาชิกอัตโนมัติ</label>
-        <button disabled={busy || !file || !consent} onClick={submit} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังตรวจสอบสลิป...' : 'ตรวจสลิปและเปิดสมาชิก'}</button>
+        {error && <p ref={errorRef} role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{error}</p>}
+        {busy && <p role="status" className="mb-4 text-sm text-purple-200">กำลังส่งและตรวจสอบสลิป กรุณารอสักครู่และอย่าปิดหน้านี้</p>}
+        <button type="button" disabled={busy} onClick={submit} className="w-full min-h-14 touch-manipulation py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังตรวจสอบสลิป...' : 'ตรวจสลิปและเปิดสมาชิก'}</button>
         <p className="text-xs text-gray-500 mt-4">เปิดสิทธิ์หลังตรวจสอบสำเร็จเท่านั้น หากธนาคารยังไม่ยืนยัน ระบบจะให้รอหรือลองใหม่</p>
       </section> : <section className="rounded-2xl border border-purple-500/50 bg-purple-500/5 p-6">
         <h2 className="text-xl font-semibold">สมาชิกดูวิดีโอเต็มตอน</h2>
