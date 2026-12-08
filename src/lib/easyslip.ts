@@ -46,7 +46,8 @@ export function validateVerifiedSlip(result: any, order: { created_at: string; e
   const local = raw?.amount?.local
   const emptyLocal = local == null || ((local.currency == null || local.currency === '') && (local.amount == null || local.amount === 0))
   const country = raw?.countryCode === '' || raw?.countryCode == null ? verifiedPayloadCountry(raw?.payload) : raw.countryCode
-  if (country !== 'TH' || (!emptyLocal && (local.currency !== 'THB' || local.amount !== MEMBERSHIP_PRICE_BAHT))) throw new SlipError('unsupported_slip_currency', 422)
+  // Banks return THB as either the ISO 4217 alphabetic or numeric code.
+  if (country !== 'TH' || (!emptyLocal && (!['THB', '764'].includes(local.currency) || local.amount !== MEMBERSHIP_PRICE_BAHT))) throw new SlipError('unsupported_slip_currency', 422)
   const transferred = Date.parse(raw?.date || '')
   if (!Number.isFinite(transferred) || transferred < Date.parse(order.created_at) || transferred > Date.parse(order.expires_at) || transferred > now + 30000) throw new SlipError('wrong_transfer_time', 422)
   if (typeof raw?.transRef !== 'string' || !/^[A-Za-z0-9_-]{5,128}$/.test(raw.transRef)
