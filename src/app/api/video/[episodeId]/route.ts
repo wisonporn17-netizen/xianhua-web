@@ -7,19 +7,21 @@ import { getMuxPlaybackId, isMuxDrmPlayback, signMuxPlayback, signMuxDrmLicense 
 import { hasActiveMembership, PREVIEW_SECONDS, PREVIEW_RESOLUTION } from '@/lib/membership'
 const ADMIN_EMAILS = ['wisonporn2517@gmail.com']
 function json(body: object, status = 200) {
-  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store, max-age=0, must-revalidate', Vary: 'Authorization' } })
 }
 export async function GET(req: NextRequest, { params }: { params: { episodeId: string } }) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
   const key = process.env.SUPABASE_SERVICE_KEY?.trim()
   if (!url || !key) return json({ error: 'video_not_configured' }, 503)
-  const admin = createClient(url, key)
+  const serverOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+  const admin = createClient(url, key, serverOptions)
   const { data: ep, error: epError } = await admin.from('video_episodes').select('id,access_level,duration_sec').eq('id', params.episodeId).single()
   if (epError) return json({ error: epError.code === 'PGRST116' ? 'not_found' : 'episode_unavailable' }, epError.code === 'PGRST116' ? 404 : 503)
   if (!ep) return json({ error: 'not_found' }, 404)
   let fullAccess = false
   let membershipExpiry = Infinity
   let viewerEmail: string | null = null
+  let viewerAccount = '', membershipStatus = 'guest', premiumUntil: string | null = null
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
   if (token) {
     const { data, error: authError } = await admin.auth.getUser(token)
@@ -27,12 +29,18 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
     if (authError && authError.status && authError.status >= 500) return json({ error: 'auth_unavailable' }, 503)
     if (!user) return json({ error: 'login' }, 401)
     viewerEmail = user.email || null
+    viewerAccount = user.id.slice(-8)
     if (user) {
-      if (ADMIN_EMAILS.includes(user.email || '')) fullAccess = true
+      if (ADMIN_EMAILS.includes(user.email || '')) { fullAccess = true; membershipStatus = 'admin' }
       else {
-        const { data: profile, error: profileError } = await admin.from('profiles').select('is_premium,premium_until').eq('id', user.id).single()
+        // Keep service-role entitlement reads isolated from the auth client
+        // that validated the caller's token; never persist server auth state.
+        const entitlementDb = createClient(url, key, serverOptions)
+        const { data: profile, error: profileError } = await entitlementDb.from('profiles').select('is_premium,premium_until').eq('id', user.id).single()
         if (profileError && profileError.code !== 'PGRST116') return json({ error: 'membership_unavailable' }, 503)
         fullAccess = hasActiveMembership(profile)
+        premiumUntil = profile?.premium_until || null
+        membershipStatus = !profile ? 'missing_profile' : fullAccess ? 'active' : !profile.is_premium ? 'inactive' : 'expired'
         if (fullAccess) membershipExpiry = Date.parse(profile!.premium_until)
       }
     }
@@ -43,7 +51,8 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   const playbackId = getMuxPlaybackId(source.video_url)
   const drm = !!playbackId && isMuxDrmPlayback(playbackId)
   const preview = !fullAccess
-  const viewer = { email: viewerEmail, signedIn: !!token, premium: fullAccess }
+  const viewer = { email: viewerEmail, signedIn: !!token, premium: fullAccess,
+    ...(token ? { account: viewerAccount, membershipStatus, premiumUntil, checkedAt: new Date().toISOString() } : {}) }
   if (fullAccess && process.env.MUX_REQUIRE_DRM_FOR_PREMIUM === 'true' && !drm) return json({ error: 'drm_required' }, 503)
   if (playbackId) {
     const now = Math.floor(Date.now() / 1000)

@@ -55,6 +55,14 @@ export default function VideoPlayer(p: Props) {
   const [sourceResolution, setSourceResolution] = useState<number | null>(null)
   const [previewEnded, setPreviewEnded] = useState(false)
   const isPreview = (state.kind === 'ready' || state.kind === 'mux') && state.preview === true
+  const [supportCopied, setSupportCopied] = useState(false)
+  const copyPlaybackStatus = async () => {
+    if (state.kind !== 'ready' && state.kind !== 'mux') return
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ episode: p.episodeId, preview: state.preview, viewer: state.viewer }))
+      setSupportCopied(true)
+    } catch { setSupportCopied(false) }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -268,6 +276,7 @@ export default function VideoPlayer(p: Props) {
           : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
       </div>
       {state.viewer && <p className="mt-2 break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · ${state.viewer.premium ? 'Premium' : 'สมาชิกทั่วไป'}` : 'ยังไม่ได้เข้าสู่ระบบในเบราว์เซอร์นี้'}</p>}
+      {isPreview && state.viewer?.signedIn && <div className="mt-2 text-xs text-gray-400"><p>ข้อมูลสิทธิ์: {state.viewer.membershipStatus === 'missing_profile' ? 'ไม่พบโปรไฟล์' : state.viewer.membershipStatus === 'inactive' ? 'ยังไม่เปิดสิทธิ์ในโปรไฟล์' : state.viewer.membershipStatus === 'expired' ? 'สิทธิ์หมดอายุหรือวันหมดอายุไม่ถูกต้อง' : state.viewer.membershipStatus || 'กำลังตรวจสอบ'} · บัญชี {state.viewer.account || '—'}</p><button onClick={copyPlaybackStatus} className="mt-2 underline text-purple-200">{supportCopied ? 'คัดลอกแล้ว ส่งให้ผู้ดูแลได้เลย' : 'คัดลอกข้อมูลตรวจสิทธิ์ให้ผู้ดูแล'}</button></div>}
       {isPreview && !state.viewer?.signedIn && <Link href="/auth" className="mt-3 inline-block rounded-full bg-purple-600 px-5 py-2 text-sm font-semibold">เข้าสู่ระบบด้วยบัญชี Premium</Link>}
       {isPreview && <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/premium" className="text-purple-300 underline">ดูเต็มตอน — สมาชิก 79 บาท/เดือน</Link><button onClick={() => setAttempt(n => n + 1)} className="text-white underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button></div>}
       {previewEnded && (
@@ -275,6 +284,7 @@ export default function VideoPlayer(p: Props) {
           <h2 className="text-xl font-bold text-white mb-2">ดูตัวอย่างครบแล้ว</h2>
           <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 79 บาท/เดือน</p>
           {state.viewer && <p className="mb-4 max-w-full break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · สมาชิกทั่วไป` : 'ยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่ชำระแล้ว'}</p>}
+          {state.viewer?.signedIn && <button onClick={copyPlaybackStatus} className="mb-4 text-xs text-purple-200 underline">{supportCopied ? 'คัดลอกแล้ว ส่งให้ผู้ดูแลได้เลย' : 'คัดลอกข้อมูลตรวจสิทธิ์ให้ผู้ดูแล'}</button>}
           {!state.viewer?.signedIn && <Link href="/auth" className="mb-3 rounded-full border border-purple-400 px-6 py-3 text-sm text-white">เข้าสู่ระบบบัญชี Premium</Link>}
           <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 79 บาท/เดือน</Link>
           <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-purple-200 underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button>

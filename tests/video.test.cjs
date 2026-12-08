@@ -81,7 +81,8 @@ async function video(options = {}) {
     '@/lib/getSignedUrl': { async getSignedUrlStrict(url) { calls.push(['r2-url', url]); calls.push('r2-sign'); return options.r2Failure ? null : 'https://r2.test/signed' } },
   }, config)
   const response = await route.GET({ headers: new Headers(options.token ? { authorization: `Bearer ${options.token}` } : {}) }, { params: { episodeId: 'test-ep' } })
-  assert.equal(response.headers['Cache-Control'], 'no-store')
+  assert.ok(response.headers['Cache-Control'].includes('no-store'))
+  assert.equal(response.headers.Vary,'Authorization')
   return { ...response, calls }
 }
 
