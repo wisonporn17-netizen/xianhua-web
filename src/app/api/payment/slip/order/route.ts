@@ -1,11 +1,15 @@
 import { authenticatedUser, serverSupabase } from '@/lib/serverAuth'
 import { paymentJson } from '@/lib/payments'
 import { checkSlipConnection, slipReceiver } from '@/lib/easyslip'
+import { hasActiveMembership } from '@/lib/membership'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
 export const revalidate = 0
 export const maxDuration = 30
+// An open order is reused only while enough transfer time remains, so a customer
+// who reloads or taps again never ends up with several pending orders to pay.
+const REUSE_MIN_REMAINING_MS = 10 * 60 * 1000
 export async function GET(req: Request) {
   try {
     const db = serverSupabase(), user = await authenticatedUser(req, db)
@@ -21,7 +25,15 @@ export async function POST(req: Request) {
   try {
     const db = serverSupabase(), user = await authenticatedUser(req, db)
     if (!user) return paymentJson({ error: 'login' }, 401)
+    const renew = !!req.url && new URL(req.url).searchParams.get('renew') === '1'
+    const { data: profile, error: profileReadError } = await db.from('profiles').select('is_premium,premium_until').eq('id', user.id).maybeSingle()
+    if (profileReadError) return paymentJson({ error: 'order_unavailable' }, 503)
+    if (hasActiveMembership(profile) && !renew) return paymentJson({ error: 'already_premium', premiumUntil: profile!.premium_until }, 409)
     if (await checkSlipConnection() !== 'ready') return paymentJson({ error: 'slip_not_configured' }, 503)
+    const reuseAfter = new Date(Date.now() + REUSE_MIN_REMAINING_MS).toISOString()
+    const { data: open, error: openError } = await db.from('membership_slip_orders').select('id,status,created_at,expires_at,granted_until').eq('user_id', user.id).eq('status', 'pending').gt('expires_at', reuseAfter).order('created_at', { ascending: false }).limit(1)
+    if (openError) return paymentJson({ error: 'order_unavailable' }, 503)
+    if (open?.[0]) return paymentJson({ order: open[0], receiver: slipReceiver(), amount: 79, reused: true })
     let { data, error } = await db.rpc('create_slip_membership_order', { p_user_id: user.id })
     if (error?.message === 'profile_missing') {
       // Older signups may have an auth account without a profile. Only insert;

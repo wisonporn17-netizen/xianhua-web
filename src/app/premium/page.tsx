@@ -7,6 +7,18 @@ import { supabase } from '@/lib/supabase'
 type Order = { id: string; created_at: string; expires_at: string }
 type Receiver = { account: string; name: string; bankName: string }
 const PENDING_ORDER = 'xh_slip_order_v1'
+const GRACE_MS = 15 * 60000
+const thaiTime = (iso: string) => new Date(iso).toLocaleString('th-TH', { dateStyle: 'long', timeStyle: 'short' })
+// Mirrors the database: a paid month is added after the later of now and the current expiry.
+function renewedUntil(current: string, nowMs: number) {
+  const next = new Date(Math.max(Date.parse(current) || 0, nowMs))
+  next.setMonth(next.getMonth() + 1)
+  return next.toISOString()
+}
+function countdown(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
 const messages: Record<string, string> = {
   login: 'กรุณาเข้าสู่ระบบก่อนสมัครสมาชิก',
   price_changed: 'ราคาสมาชิกเปลี่ยนแล้ว กรุณาเริ่มรายการใหม่ หากโอนแล้วให้ติดต่อผู้ดูแลและอย่าโอนซ้ำ',
@@ -26,6 +38,7 @@ const messages: Record<string, string> = {
   activation_pending: 'ยังเปิดสมาชิกไม่ได้ กรุณาลองส่งสลิปเดิมอีกครั้ง ไม่ต้องโอนซ้ำ',
   verification_rate_limit: 'กรุณารออย่างน้อย 10 วินาทีก่อนส่งอีกครั้ง หากครบจำนวนครั้งให้ติดต่อผู้ดูแล',
   order_expired: 'รายการหมดเวลาตรวจสอบแล้ว หากโอนแล้วกรุณาติดต่อผู้ดูแล ไม่ต้องโอนซ้ำ',
+  already_premium: 'บัญชีนี้เป็นสมาชิก Premium อยู่แล้ว ไม่ต้องโอนเพิ่ม เว้นแต่ต้องการต่ออายุ',
   too_many_orders: 'สร้างรายการบ่อยเกินไป กรุณารอแล้วลองใหม่',
   order_unavailable: 'ยังดำเนินการรายการนี้ไม่ได้ กรุณาลองใหม่หรือติดต่อผู้ดูแล',
 }
@@ -40,6 +53,7 @@ export default function PremiumPage() {
   const [error, setError] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
   const [now, setNow] = useState(0)
+  const [premiumUntil, setPremiumUntil] = useState<string | null>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -48,6 +62,14 @@ export default function PremiumPage() {
     fetch('/api/payment/slip/config', { cache: 'no-store' }).then(r => r.json()).then(d => setAvailable(d.available === true)).catch(() => setAvailable(false))
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
+    ;(async () => {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) return
+      const response = await fetch('/api/user/check-premium', { method: 'POST', headers: { Authorization: `Bearer ${data.session.access_token}` }, cache: 'no-store' })
+      if (!response.ok) return
+      const result = await response.json()
+      if (result.active && result.expiresAt) setPremiumUntil(result.expiresAt)
+    })().catch(() => {})
     const saved = sessionStorage.getItem(PENDING_ORDER)
     if (saved) {
       ;(async () => {
@@ -58,7 +80,7 @@ export default function PremiumPage() {
         const result = await response.json()
         if (result.order.status === 'paid' && result.order.granted_until) {
           setExpiresAt(result.order.granted_until); sessionStorage.removeItem(PENDING_ORDER)
-        } else if (Date.parse(result.order.expires_at) + 15 * 60000 > Date.now()) {
+        } else if (Date.parse(result.order.expires_at) + GRACE_MS > Date.now()) {
           setOrder(result.order); setReceiver(result.receiver)
         } else {
           sessionStorage.removeItem(PENDING_ORDER)
@@ -81,7 +103,10 @@ export default function PremiumPage() {
       if (!data.session) { router.push('/auth'); throw new Error('login') }
       const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${data.session.access_token}` }, body, signal: controller.signal })
       const result = await response.json().catch(() => ({ error: 'verification_unavailable' }))
-      if (!response.ok) throw new Error(result.error || 'order_unavailable')
+      if (!response.ok) {
+        if (result.error === 'already_premium' && result.premiumUntil) setPremiumUntil(result.premiumUntil)
+        throw new Error(result.error || 'order_unavailable')
+      }
       return result
     } catch (e) {
       if (controller.signal.aborted) throw new Error('verification_timeout')
@@ -91,14 +116,14 @@ export default function PremiumPage() {
       if (sessionTimer) clearTimeout(sessionTimer)
     }
   }
-  async function start() {
+  async function start(renew = false) {
     if (busy) return
     setBusy(true); setError('')
     try {
-      const result = await send('/api/payment/slip/order')
+      const result = await send(renew ? '/api/payment/slip/order?renew=1' : '/api/payment/slip/order')
       setOrder(result.order); setReceiver(result.receiver)
       sessionStorage.setItem(PENDING_ORDER, result.order.id)
-    } catch (e: any) { setError(messages[e.message] || messages.order_unavailable) }
+    } catch (e: any) { if (e.message !== 'already_premium') setError(messages[e.message] || messages.order_unavailable) }
     finally { setBusy(false) }
   }
   async function submit() {
@@ -111,7 +136,7 @@ export default function PremiumPage() {
       const form = new FormData(); form.set('orderId', order.id); form.set('image', file)
       const result = await send('/api/payment/slip/verify', form)
       if (!result.success || !result.expiresAt) throw new Error('activation_pending')
-      setExpiresAt(result.expiresAt); setFile(null)
+      setExpiresAt(result.expiresAt); setPremiumUntil(result.expiresAt); setFile(null)
       sessionStorage.removeItem(PENDING_ORDER)
     } catch (e: any) { setError(messages[e.message] || messages.verification_unavailable) }
     finally { setBusy(false) }
@@ -128,6 +153,12 @@ export default function PremiumPage() {
         <button onClick={() => router.push('/series')} className="px-6 py-3 rounded-full bg-purple-600 font-semibold">ไปดูซีรีส์</button>
       </section> : order && receiver ? <section className="rounded-2xl border border-purple-500/30 p-6">
         <h2 className="text-xl font-bold mb-4">โอน 79 บาท แล้วแนบสลิป</h2>
+        {now > 0 && now >= Date.parse(order.expires_at) + GRACE_MS ? <div role="status" className="space-y-4">
+          <p className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200">รายการนี้หมดเวลาแล้ว ไม่สามารถส่งสลิปได้ หากโอนไปแล้ว กรุณาติดต่อผู้ดูแลพร้อมสลิป ไม่ต้องโอนซ้ำ</p>
+          <p className="text-xs text-gray-500">เลขรายการ: {order.id}</p>
+          <button type="button" onClick={() => { sessionStorage.removeItem(PENDING_ORDER); setOrder(null); setReceiver(null); setFile(null); setConsent(false); setError('') }} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold">ยังไม่ได้โอน เริ่มรายการใหม่</button>
+        </div> : <>
+        {now > 0 && now < Date.parse(order.expires_at) && <p role="timer" aria-live="off" className="mb-4 rounded-xl bg-purple-500/10 p-3 text-center text-sm text-purple-100">เหลือเวลาโอน <span className="font-mono text-lg font-bold">{countdown(Date.parse(order.expires_at) - now)}</span> นาที</p>}
         {now >= Date.parse(order.expires_at) ? <p role="status" className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200">หมดเวลาโอนสำหรับรายการนี้แล้ว หากโอนก่อนเวลาที่กำหนด ยังส่งสลิปเดิมได้ภายในช่วงตรวจสอบ กรุณาอย่าโอนซ้ำ</p> : <dl className="space-y-2 text-sm bg-white/5 p-4 rounded-xl">
           <div><dt className="text-gray-400">ธนาคาร</dt><dd>{receiver.bankName}</dd></div>
           <div><dt className="text-gray-400">ชื่อบัญชีผู้รับ</dt><dd>{receiver.name}</dd></div>
@@ -148,6 +179,7 @@ export default function PremiumPage() {
         {busy && <p role="status" className="mb-4 text-sm text-purple-200">กำลังส่งและตรวจสอบสลิป กรุณารอสักครู่และอย่าปิดหน้านี้</p>}
         <button type="button" disabled={busy} onClick={submit} className="w-full min-h-14 touch-manipulation py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังตรวจสอบสลิป...' : 'ตรวจสลิปและเปิดสมาชิก'}</button>
         <p className="text-xs text-gray-500 mt-4">เปิดสิทธิ์หลังตรวจสอบสำเร็จเท่านั้น หากธนาคารยังไม่ยืนยัน ระบบจะให้รอหรือลองใหม่</p>
+        </>}
       </section> : <section className="rounded-2xl border border-purple-500/50 bg-purple-500/5 p-6">
         <h2 className="text-xl font-semibold">สมาชิกดูวิดีโอเต็มตอน</h2>
         <p className="text-5xl font-bold my-5">79<span className="text-base text-gray-400 font-normal"> บาท / 1 เดือน</span></p>
@@ -156,7 +188,15 @@ export default function PremiumPage() {
         <p className="text-sm text-gray-400 mb-3">ไม่เป็นสมาชิก ดูตัวอย่างฟรีได้ 4 นาที ความชัดสูงสุด 480p</p>
         <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
         {available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
-        <button disabled={busy || available !== true} onClick={start} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 79 บาท'}</button>
+        {premiumUntil && Date.parse(premiumUntil) > (now || Date.now()) ? <div className="space-y-4">
+          <div role="status" className="rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-100">
+            <p className="font-bold text-base">คุณเป็นสมาชิก Premium อยู่แล้ว</p>
+            <p className="mt-1">ใช้งานได้ถึง {thaiTime(premiumUntil)} ไม่ต้องโอนเงินเพิ่ม</p>
+            <p className="mt-2 text-green-200/80">ถ้าต้องการต่ออายุล่วงหน้า โอน 79 บาท จะใช้ได้ต่อถึง {thaiTime(renewedUntil(premiumUntil, now || Date.now()))} วันที่เหลือไม่หาย</p>
+          </div>
+          <button onClick={() => router.push('/series')} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold">ไปดูซีรีส์</button>
+          <button disabled={busy || available !== true} onClick={() => start(true)} className="w-full py-3 rounded-xl border border-purple-400/50 text-purple-200 hover:bg-purple-500/10 disabled:opacity-50 font-semibold">{busy ? 'กำลังสร้างรายการ...' : 'ต่ออายุ 1 เดือน (79 บาท)'}</button>
+        </div> : <button disabled={busy || available !== true} onClick={() => start()} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 79 บาท'}</button>}
       </section>}
     </main>
   </div>
