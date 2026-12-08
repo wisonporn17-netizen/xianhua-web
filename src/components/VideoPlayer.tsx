@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import type { MuxPlayerRefAttributes } from '@mux/mux-player-react'
 import { supabase } from '@/lib/supabase'
 import { PREVIEW_SECONDS } from '@/lib/membership'
-import { requestVideoSource, VideoSourceError } from '@/lib/videoSource'
+import { requestVideoSource, VideoSourceError, type VideoSource } from '@/lib/videoSource'
 
 const MuxVideo = dynamic(async () => {
   const { default: Player } = await import('@mux/mux-player-react')
@@ -32,8 +32,7 @@ interface Props {
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'ready'; url: string; preview?: boolean }
-  | { kind: 'mux'; playbackId: string; token: string; drmToken?: string; preview?: boolean }
+  | VideoSource
   | { kind: 'login' }
   | { kind: 'premium' }
   | { kind: 'error' }
@@ -64,7 +63,7 @@ export default function VideoPlayer(p: Props) {
     setSourceResolution(null)
     setPreviewEnded(false)
     if (p.previewMuxSource) {
-      setState({ kind: 'mux', ...p.previewMuxSource })
+      setState({ kind: 'mux', ...p.previewMuxSource, preview: false })
       return
     }
     ;(async () => {
@@ -268,11 +267,15 @@ export default function VideoPlayer(p: Props) {
           ? 'ปรับความชัดได้ที่เมนูตั้งค่าในวิดีโอ เลือกอัตโนมัติหรือความละเอียดที่มีให้บริการ'
           : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
       </div>
+      {state.viewer && <p className="mt-2 break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · ${state.viewer.premium ? 'Premium' : 'สมาชิกทั่วไป'}` : 'ยังไม่ได้เข้าสู่ระบบในเบราว์เซอร์นี้'}</p>}
+      {isPreview && !state.viewer?.signedIn && <Link href="/auth" className="mt-3 inline-block rounded-full bg-purple-600 px-5 py-2 text-sm font-semibold">เข้าสู่ระบบด้วยบัญชี Premium</Link>}
       {isPreview && <div className="mt-3 flex flex-wrap gap-4 text-sm"><Link href="/premium" className="text-purple-300 underline">ดูเต็มตอน — สมาชิก 79 บาท/เดือน</Link><button onClick={() => setAttempt(n => n + 1)} className="text-white underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button></div>}
       {previewEnded && (
         <div className="absolute inset-x-0 top-0 aspect-video rounded-2xl bg-black/90 flex flex-col items-center justify-center text-center px-6" role="dialog" aria-modal="true" aria-label="จบตัวอย่างฟรี">
           <h2 className="text-xl font-bold text-white mb-2">ดูตัวอย่างครบแล้ว</h2>
           <p className="text-gray-300 text-sm mb-5">ดูต่อเต็มตอนและเลือกความชัดได้ สมัครสมาชิกเพียง 79 บาท/เดือน</p>
+          {state.viewer && <p className="mb-4 max-w-full break-all text-xs text-gray-300">{state.viewer.signedIn ? `บัญชีที่ใช้ดู: ${state.viewer.email || 'ไม่มีอีเมล'} · สมาชิกทั่วไป` : 'ยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่ชำระแล้ว'}</p>}
+          {!state.viewer?.signedIn && <Link href="/auth" className="mb-3 rounded-full border border-purple-400 px-6 py-3 text-sm text-white">เข้าสู่ระบบบัญชี Premium</Link>}
           <Link href="/premium" className="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold">สมัครสมาชิก 79 บาท/เดือน</Link>
           <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-purple-200 underline">เป็นสมาชิกแล้ว? ตรวจสิทธิ์อีกครั้ง</button>
           <button onClick={() => setAttempt(n => n + 1)} className="mt-4 text-sm text-gray-400 underline">ดูตัวอย่างอีกครั้ง</button>

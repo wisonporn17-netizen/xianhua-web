@@ -125,6 +125,7 @@ test('invalid session, ordinary login, and expired membership cannot obtain full
   assert.equal(invalid.body.token, undefined)
 })
 test('membership lookup failure never silently downgrades a paid viewer to preview',async()=>{const r=await video({token:'valid',user:{id:'member'},profileError:{code:'connection_error'}});assert.equal(r.status,503);assert.equal(r.body.token,undefined)})
+test('playback identity reports only the authenticated viewer and never exposes another account',async()=>{const anonymous=await video();assert.equal(anonymous.body.viewer.email,null);assert.equal(anonymous.body.viewer.signedIn,false);const ordinary=await video({token:'valid',user:{id:'member',email:'viewer@example.com'},profile:{is_premium:false}});assert.equal(ordinary.body.viewer.email,'viewer@example.com');assert.equal(ordinary.body.viewer.signedIn,true);assert.equal(ordinary.body.viewer.premium,false)})
 test('premium token never outlives membership', async () => {
   const until = new Date(Date.now() + 600000).toISOString()
   const r = await video({ level: 'premium', token: 'valid', user: { id: 'member' }, profile: { is_premium: true, premium_until: until } })

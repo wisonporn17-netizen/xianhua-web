@@ -19,12 +19,14 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   if (!ep) return json({ error: 'not_found' }, 404)
   let fullAccess = false
   let membershipExpiry = Infinity
+  let viewerEmail: string | null = null
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
   if (token) {
     const { data, error: authError } = await admin.auth.getUser(token)
     const user = data?.user
     if (authError && authError.status && authError.status >= 500) return json({ error: 'auth_unavailable' }, 503)
     if (!user) return json({ error: 'login' }, 401)
+    viewerEmail = user.email || null
     if (user) {
       if (ADMIN_EMAILS.includes(user.email || '')) fullAccess = true
       else {
@@ -41,6 +43,7 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   const playbackId = getMuxPlaybackId(source.video_url)
   const drm = !!playbackId && isMuxDrmPlayback(playbackId)
   const preview = !fullAccess
+  const viewer = { email: viewerEmail, signedIn: !!token, premium: fullAccess }
   if (fullAccess && process.env.MUX_REQUIRE_DRM_FOR_PREMIUM === 'true' && !drm) return json({ error: 'drm_required' }, 503)
   if (playbackId) {
     const now = Math.floor(Date.now() / 1000)
@@ -51,7 +54,7 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
       const playbackToken = signMuxPlayback(playbackId, expiresAt, preview)
       return json({ provider: 'mux', playbackId, token: playbackToken,
         ...(drm ? { drmToken: signMuxDrmLicense(playbackId, expiresAt) } : {}),
-        preview, ...(preview ? { previewSeconds: PREVIEW_SECONDS, maxResolution: PREVIEW_RESOLUTION } : {}),
+        preview, viewer, ...(preview ? { previewSeconds: PREVIEW_SECONDS, maxResolution: PREVIEW_RESOLUTION } : {}),
       })
     } catch { return json({ error: 'sign_failed' }, 502) }
   }
@@ -61,5 +64,5 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   const seconds = preview ? 900 : Math.max(1, Math.min(4 * 3600, Math.floor((membershipExpiry - Date.now()) / 1000)))
   const signed = await getSignedUrlStrict(sourceUrl, seconds)
   if (!signed) return json({ error: 'sign_failed' }, 502)
-  return json({ url: signed, preview, ...(preview ? { previewSeconds: PREVIEW_SECONDS, maxResolution: PREVIEW_RESOLUTION } : {}) })
+  return json({ url: signed, preview, viewer, ...(preview ? { previewSeconds: PREVIEW_SECONDS, maxResolution: PREVIEW_RESOLUTION } : {}) })
 }

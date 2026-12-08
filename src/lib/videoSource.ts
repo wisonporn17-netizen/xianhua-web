@@ -1,8 +1,9 @@
 import { supabase } from './supabase'
 
+type Viewer = { email: string | null; signedIn: boolean; premium: boolean }
 export type VideoSource =
-  | { kind: 'ready'; url: string; preview: boolean }
-  | { kind: 'mux'; playbackId: string; token: string; drmToken?: string; preview: boolean }
+  | { kind: 'ready'; url: string; preview: boolean; viewer?: Viewer }
+  | { kind: 'mux'; playbackId: string; token: string; drmToken?: string; preview: boolean; viewer?: Viewer }
 
 export class VideoSourceError extends Error {
   constructor(public status: number) { super('Playback authorization failed') }
@@ -25,10 +26,12 @@ export async function requestVideoSource(episodeId: string): Promise<VideoSource
   if (!response.ok) throw new VideoSourceError(response.status)
   const body = await response.json()
   if (typeof body.preview !== 'boolean') throw new VideoSourceError(502)
+  const viewer: Viewer | undefined = typeof body.viewer?.signedIn === 'boolean' && typeof body.viewer?.premium === 'boolean'
+    ? { signedIn: body.viewer.signedIn, premium: body.viewer.premium, email: typeof body.viewer.email === 'string' ? body.viewer.email : null } : undefined
   if (body.provider === 'mux' && typeof body.playbackId === 'string' && body.playbackId && typeof body.token === 'string' && body.token) {
     if (body.drmToken !== undefined && (typeof body.drmToken !== 'string' || !body.drmToken)) throw new VideoSourceError(502)
-    return { kind: 'mux', playbackId: body.playbackId, token: body.token, drmToken: body.drmToken, preview: body.preview }
+    return { kind: 'mux', playbackId: body.playbackId, token: body.token, drmToken: body.drmToken, preview: body.preview, viewer }
   }
-  if (typeof body.url === 'string' && body.url) return { kind: 'ready', url: body.url, preview: body.preview }
+  if (typeof body.url === 'string' && body.url) return { kind: 'ready', url: body.url, preview: body.preview, viewer }
   throw new VideoSourceError(502)
 }
