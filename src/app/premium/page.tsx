@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import Header from '@/components/Header'
 import { supabase } from '@/lib/supabase'
 
@@ -198,6 +199,11 @@ export default function PremiumPage() {
           <button disabled={busy || available !== true} onClick={() => start(true)} className="w-full py-3 rounded-xl border border-purple-400/50 text-purple-200 hover:bg-purple-500/10 disabled:opacity-50 font-semibold">{busy ? 'กำลังสร้างรายการ...' : 'ต่ออายุ 1 เดือน (79 บาท)'}</button>
         </div> : <button disabled={busy || available !== true} onClick={() => start()} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 79 บาท'}</button>}
       </section>}
+      <aside className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-sm">
+        <h2 className="font-semibold text-white">โอนแล้วแต่สมาชิกยังไม่เปิด?</h2>
+        <p className="mt-2 text-gray-400">ไม่ต้องโอนซ้ำ ติดต่อแอดมินพร้อมอีเมลที่ใช้สมัคร เลขรายการ และสลิปโอนเงิน</p>
+        <Link href="/contact" className="mt-4 inline-flex rounded-full border border-purple-400/40 px-5 py-2 font-semibold text-purple-300 hover:bg-purple-500/10">ติดต่อแอดมินทาง LINE</Link>
+      </aside>
     </main>
   </div>
 }

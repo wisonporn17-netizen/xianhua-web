@@ -9,6 +9,7 @@ const navItems = [
   { label: 'หน้าแรก', href: '/' },
   { label: 'ซีรีส์ทั้งหมด', href: '/series' },
   { label: '✨ สมัครสมาชิก', href: '/premium' },
+  { label: 'ติดต่อแอดมิน', href: '/contact' },
 ]
 
 export default function Header() {
