@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import SeriesCard from './SeriesCard'
 import type { Series } from '@/types'
 
-export default function SeriesRow({ title, items }: { title: string; items: Series[] }) {
+export default function SeriesRow({ title, items, showLatest = false }: { title: string; items: Series[]; showLatest?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   if (items.length === 0) return null
 
@@ -23,7 +23,7 @@ export default function SeriesRow({ title, items }: { title: string; items: Seri
         <div ref={ref}
           className="flex gap-3 overflow-x-auto snap-x px-4 pb-2 [&::-webkit-scrollbar]:hidden"
           style={{ scrollbarWidth: 'none' }}>
-          {items.map((s) => <SeriesCard key={s.id} series={s} />)}
+          {items.map((s) => <SeriesCard key={s.id} series={s} showLatest={showLatest} />)}
         </div>
         <button onClick={() => scroll(1)} aria-label="เลื่อนขวา"
           className="hidden md:flex absolute right-0 top-0 bottom-10 z-10 w-10 items-center justify-center bg-gradient-to-l from-black/80 to-transparent text-white opacity-0 group-hover/row:opacity-100 transition-opacity">

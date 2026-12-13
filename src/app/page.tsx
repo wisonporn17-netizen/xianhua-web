@@ -2,7 +2,7 @@ import Header from '@/components/Header';
 import HeroSeries from '@/components/HeroSeries';
 import SeriesRow from '@/components/SeriesRow';
 import ContinueRow from '@/components/ContinueRow';
-import { getAllSeries } from '@/lib/series';
+import { getAllSeries, byLatestUpload } from '@/lib/series';
 
 export const revalidate = 0;
 
@@ -31,7 +31,7 @@ export default async function HomePage() {
           <HeroSeries items={heroItems} />
           <main className="pb-16">
             <ContinueRow />
-            <SeriesRow title="มาใหม่" items={withVideo.slice(0, 12)} />
+            <SeriesRow title="มาใหม่" items={byLatestUpload(withVideo).slice(0, 12)} showLatest />
             {genres.map((g) => (
               <SeriesRow key={g} title={g} items={withVideo.filter((s) => s.genres.includes(g))} />
             ))}

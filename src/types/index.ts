@@ -26,6 +26,7 @@ export interface VideoEpisode {
   thumbnailUrl: string;
   durationSec: number;
   accessLevel: AccessLevel;
+  createdAt: string;
 }
 
 export interface Series {

@@ -11,7 +11,26 @@ export function mapEpisode(e: any): VideoEpisode {
     thumbnailUrl: e.thumbnail_url || '',
     durationSec: e.duration_sec || 0,
     accessLevel: (e.access_level as AccessLevel) || 'premium',
+    createdAt: e.created_at || '',
   };
+}
+
+const uploadedAt = (e: VideoEpisode | null) => Date.parse(e?.createdAt || '') || 0;
+
+/** The most recently uploaded episode, which is not always the highest episode number. */
+export function latestEpisode(series: Series): VideoEpisode | null {
+  return series.episodes.reduce<VideoEpisode | null>(
+    (best, e) => (!best || uploadedAt(e) > uploadedAt(best) || (uploadedAt(e) === uploadedAt(best) && e.epNum > best.epNum) ? e : best), null);
+}
+
+/** Series with the newest upload first. Returns a new array. */
+export function byLatestUpload(all: Series[]): Series[] {
+  return [...all].sort((a, b) => uploadedAt(latestEpisode(b)) - uploadedAt(latestEpisode(a)));
+}
+
+/** Some rows store an upload index in ep_num, so the number in the title wins. */
+export function episodeLabel(e: VideoEpisode): string {
+  return `ตอนที่ ${e.title.match(/ตอนที่\s*(\d+)/)?.[1] || e.epNum}`;
 }
 
 export function mapSeries(r: any): Series {
