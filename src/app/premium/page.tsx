@@ -41,11 +41,13 @@ const messages: Record<string, string> = {
   order_expired: 'รายการหมดเวลาตรวจสอบแล้ว หากโอนแล้วกรุณาติดต่อผู้ดูแล ไม่ต้องโอนซ้ำ',
   already_premium: 'บัญชีนี้เป็นสมาชิก Premium อยู่แล้ว ไม่ต้องโอนเพิ่ม เว้นแต่ต้องการต่ออายุ',
   too_many_orders: 'สร้างรายการบ่อยเกินไป กรุณารอแล้วลองใหม่',
+  signup_paused: 'ปิดรับสมัครสมาชิกชั่วคราว สมาชิกเดิมยังดูได้ตามปกติจนถึงวันหมดอายุ',
   order_unavailable: 'ยังดำเนินการรายการนี้ไม่ได้ กรุณาลองใหม่หรือติดต่อผู้ดูแล',
 }
 export default function PremiumPage() {
   const router = useRouter()
   const [available, setAvailable] = useState<boolean | null>(null)
+  const [paused, setPaused] = useState(false)
   const [order, setOrder] = useState<Order | null>(null)
   const [receiver, setReceiver] = useState<Receiver | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -60,7 +62,7 @@ export default function PremiumPage() {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [error])
   useEffect(() => {
-    fetch('/api/payment/slip/config', { cache: 'no-store' }).then(r => r.json()).then(d => setAvailable(d.available === true)).catch(() => setAvailable(false))
+    fetch('/api/payment/slip/config', { cache: 'no-store' }).then(r => r.json()).then(d => { setAvailable(d.available === true); setPaused(d.status === 'paused') }).catch(() => setAvailable(false))
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     ;(async () => {
@@ -188,18 +190,18 @@ export default function PremiumPage() {
         <p className="text-sm text-gray-300 mb-3">โอนเงิน → แนบสลิป → ตรวจสอบและเปิดสมาชิกอัตโนมัติ</p>
         <p className="text-sm text-gray-400 mb-3">ไม่เป็นสมาชิก ดูตัวอย่างฟรีได้ 4 นาที ความชัดสูงสุด 480p</p>
         <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
-        {available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
+        {paused ? <p role="status" className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200 mb-4">ปิดรับสมัครสมาชิกและการต่ออายุชั่วคราว กรุณาอย่าโอนเงินในช่วงนี้ สมาชิกเดิมยังดูได้ตามปกติจนถึงวันหมดอายุ</p> : available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
         {premiumUntil && Date.parse(premiumUntil) > (now || Date.now()) ? <div className="space-y-4">
           <div role="status" className="rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-100">
             <p className="font-bold text-base">คุณเป็นสมาชิก Premium อยู่แล้ว</p>
             <p className="mt-1">ใช้งานได้ถึง {thaiTime(premiumUntil)} ไม่ต้องโอนเงินเพิ่ม</p>
-            <p className="mt-2 text-green-200/80">ถ้าต้องการต่ออายุล่วงหน้า โอน 79 บาท จะใช้ได้ต่อถึง {thaiTime(renewedUntil(premiumUntil, now || Date.now()))} วันที่เหลือไม่หาย</p>
+            {!paused && <p className="mt-2 text-green-200/80">ถ้าต้องการต่ออายุล่วงหน้า โอน 79 บาท จะใช้ได้ต่อถึง {thaiTime(renewedUntil(premiumUntil, now || Date.now()))} วันที่เหลือไม่หาย</p>}
           </div>
           <button onClick={() => router.push('/series')} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold">ไปดูซีรีส์</button>
-          <button disabled={busy || available !== true} onClick={() => start(true)} className="w-full py-3 rounded-xl border border-purple-400/50 text-purple-200 hover:bg-purple-500/10 disabled:opacity-50 font-semibold">{busy ? 'กำลังสร้างรายการ...' : 'ต่ออายุ 1 เดือน (79 บาท)'}</button>
-        </div> : <button disabled={busy || available !== true} onClick={() => start()} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : 'สมัครสมาชิก 79 บาท'}</button>}
+          {!paused && <button disabled={busy || available !== true} onClick={() => start(true)} className="w-full py-3 rounded-xl border border-purple-400/50 text-purple-200 hover:bg-purple-500/10 disabled:opacity-50 font-semibold">{busy ? 'กำลังสร้างรายการ...' : 'ต่ออายุ 1 เดือน (79 บาท)'}</button>}
+        </div> : <button disabled={busy || available !== true} onClick={() => start()} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : paused ? 'ปิดรับสมัครชั่วคราว' : 'สมัครสมาชิก 79 บาท'}</button>}
       </section>}
-      {!expiresAt && <section aria-labelledby="howto-title" className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-center">
+      {!expiresAt && !paused && <section aria-labelledby="howto-title" className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-center">
         <h2 id="howto-title" className="font-semibold text-white">ดูวิธีสมัคร (1 นาที)</h2>
         <p className="mt-1 mb-4 text-sm text-gray-400">ตั้งแต่เข้าสู่ระบบ โอนเงิน แนบสลิป จนเปิดสมาชิก</p>
         <video src="/videos/premium-howto.mp4" poster="/videos/premium-howto-poster.jpg" controls playsInline preload="none" width={720} height={1280} className="mx-auto w-full max-w-[300px] rounded-xl bg-black">

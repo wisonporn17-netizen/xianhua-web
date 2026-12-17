@@ -37,3 +37,17 @@ test('premium page shows the how-to video and its files exist', () => {
   assert.ok(require('node:fs').existsSync('public/videos/premium-howto.mp4'))
   assert.ok(require('node:fs').existsSync('public/videos/premium-howto-poster.jpg'))
 })
+
+test('signup pause blocks new orders server-side but keeps slip verification open', () => {
+  const fs = require('node:fs')
+  assert.match(fs.readFileSync('src/lib/membership.ts', 'utf8'), /export const SIGNUP_PAUSED = (true|false)/)
+  const order = fs.readFileSync('src/app/api/payment/slip/order/route.ts', 'utf8')
+  const post = order.slice(order.indexOf('export async function POST'))
+  assert.ok(post.indexOf("if (SIGNUP_PAUSED) return paymentJson({ error: 'signup_paused' }, 503)") > 0)
+  assert.ok(post.indexOf('SIGNUP_PAUSED') < post.indexOf('create_slip_membership_order'))
+  assert.match(fs.readFileSync('src/app/api/payment/slip/config/route.ts', 'utf8'), /if \(SIGNUP_PAUSED\) return paymentJson\(\{ available: false/)
+  assert.doesNotMatch(fs.readFileSync('src/app/api/payment/slip/verify/route.ts', 'utf8'), /SIGNUP_PAUSED/)
+  const page = fs.readFileSync('src/app/premium/page.tsx', 'utf8')
+  assert.match(page, /ปิดรับสมัครสมาชิกและการต่ออายุชั่วคราว/)
+  assert.match(page, /signup_paused:/)
+})

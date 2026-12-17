@@ -1,7 +1,7 @@
 import { authenticatedUser, serverSupabase } from '@/lib/serverAuth'
 import { paymentJson } from '@/lib/payments'
 import { checkSlipConnection, slipReceiver } from '@/lib/easyslip'
-import { hasActiveMembership } from '@/lib/membership'
+import { hasActiveMembership, SIGNUP_PAUSED } from '@/lib/membership'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   try {
     const db = serverSupabase(), user = await authenticatedUser(req, db)
     if (!user) return paymentJson({ error: 'login' }, 401)
+    if (SIGNUP_PAUSED) return paymentJson({ error: 'signup_paused' }, 503)
     const renew = !!req.url && new URL(req.url).searchParams.get('renew') === '1'
     const { data: profile, error: profileReadError } = await db.from('profiles').select('is_premium,premium_until').eq('id', user.id).maybeSingle()
     if (profileReadError) return paymentJson({ error: 'order_unavailable' }, 503)

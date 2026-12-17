@@ -34,14 +34,14 @@ test('inactive, expired or exhausted EasySlip packages keep checkout closed',asy
 test('unregistered receiver or wrong bank cannot open checkout',async()=>{for(const config of [{account:'9999999999'},{bank:'004'}]){const h=connectionHarness(config);assert.equal(await h.module.checkSlipConnection(),'account_mismatch')}})
 test('provider availability failures keep checkout closed',async()=>{const h=connectionHarness({offline:true});assert.equal(await h.module.checkSlipConnection(),'provider_unavailable')})
 test('concurrent readiness requests share a cached read-only check',async()=>{const h=connectionHarness();const results=await Promise.all([h.module.checkSlipConnection(),h.module.checkSlipConnection(),h.module.checkSlipConnection()]);assert.deepEqual(results,['ready','ready','ready']);assert.equal(h.calls.length,2);assert.equal(await h.module.checkSlipConnection(),'ready');assert.equal(h.calls.length,2)})
-function orderHarness({user={id:'owner',email:'owner@example.com'},missing=true,profileError=null,profile=null,openOrders=[],ready='ready'}={}) {
+function orderHarness({user={id:'owner',email:'owner@example.com'},missing=true,profileError=null,profile=null,openOrders=[],ready='ready',paused=false}={}) {
   const calls=[],reads=[];let attempts=0
   const query=(table)=>{const q={table,filters:[],select(){return q},eq(k,v){q.filters.push(['eq',k,v]);return q},gt(k,v){q.filters.push(['gt',k,v]);return q},order(){return q},
     async limit(){reads.push(q);const min=q.filters.find(f=>f[0]==='gt');return{data:openOrders.filter(o=>o.status==='pending'&&(!min||Date.parse(o.expires_at)>Date.parse(min[2]))),error:null}},
     async maybeSingle(){reads.push(q);return{data:profile,error:null}},
     async upsert(row,options){calls.push({table,row,options});return{error:profileError}}};return q}
   const db={async rpc(name,args){calls.push({name,args});attempts++;return missing&&attempts===1?{data:null,error:{message:'profile_missing'}}:{data:order,error:null}},from:query}
-  const route=load('src/app/api/payment/slip/order/route.ts',{'@/lib/serverAuth':{serverSupabase:()=>db,authenticatedUser:async()=>user},'@/lib/payments':{paymentJson:(body,status=200)=>({body,status})},'@/lib/easyslip':{checkSlipConnection:async()=>ready,slipReceiver:()=>({})},'@/lib/membership':load('src/lib/membership.ts')},{URL})
+  const route=load('src/app/api/payment/slip/order/route.ts',{'@/lib/serverAuth':{serverSupabase:()=>db,authenticatedUser:async()=>user},'@/lib/payments':{paymentJson:(body,status=200)=>({body,status})},'@/lib/easyslip':{checkSlipConnection:async()=>ready,slipReceiver:()=>({})},'@/lib/membership':{...load('src/lib/membership.ts'),SIGNUP_PAUSED:paused}},{URL})
   return{route,calls,reads}
 }
 const inMinutes=m=>new Date(Date.now()+m*60000).toISOString()
@@ -60,3 +60,4 @@ test('country fallback rejects missing, foreign, malformed and ambiguous mini-QR
 test('explicit foreign country is never overridden by a Thai mini-QR payload',()=>{const r=valid();r.data.rawSlip.countryCode='US';r.data.rawSlip.payload='0004TEST5102TH91040000';assert.throws(()=>lib.validateVerifiedSlip(r,order),/unsupported_slip_currency/)})
 test('bank-provided ISO 4217 numeric Thai baht code 764 is accepted only with the verified 79-baht amount',()=>{const r=valid();r.data.rawSlip.amount.local.currency='764';assert.equal(lib.validateVerifiedSlip(r,order).transactionKey,'004:BANKREF12345');r.data.rawSlip.amount.local.amount=1;assert.throws(()=>lib.validateVerifiedSlip(r,order),/unsupported_slip_currency/)})
 test('numeric foreign and malformed currency codes never pass',()=>{for(const currency of ['840','978','764x',764]){const r=valid();r.data.rawSlip.amount.local.currency=currency;assert.throws(()=>lib.validateVerifiedSlip(r,order),/unsupported_slip_currency/)}})
+test('while signups are paused no order is created or reused, even for renewal',async()=>{const open={id:'open-1',status:'pending',created_at:new Date(Date.now()-300000).toISOString(),expires_at:new Date(Date.now()+1500000).toISOString()};for(const url of [undefined,'https://x.test/api/payment/slip/order?renew=1']){const h=orderHarness({missing:false,paused:true,openOrders:[open]});const r=await h.route.POST({url});assert.equal(r.status,503);assert.equal(r.body.error,'signup_paused');assert.equal(h.calls.length,0)}})
