@@ -29,3 +29,11 @@ test('renewal preview mirrors the database rule: one month after the later of no
   assert.equal(renewedUntil('2027-01-08T10:39:58Z', now).slice(0, 10), '2027-02-08')
   assert.equal(renewedUntil('2026-11-01T00:00:00Z', now).slice(0, 10), '2027-01-08')
 })
+
+test('premium page shows the how-to video and its files exist', () => {
+  const page = require('node:fs').readFileSync('src/app/premium/page.tsx', 'utf8')
+  assert.match(page, /src="\/videos\/premium-howto\.mp4"/)
+  assert.match(page, /preload="none"/)
+  assert.ok(require('node:fs').existsSync('public/videos/premium-howto.mp4'))
+  assert.ok(require('node:fs').existsSync('public/videos/premium-howto-poster.jpg'))
+})
