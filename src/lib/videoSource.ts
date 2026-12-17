@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 
 type Viewer = { email: string | null; signedIn: boolean; premium: boolean; account?: string; membershipStatus?: string; premiumUntil?: string | null; checkedAt?: string }
 export type VideoSource =
+  | { kind: 'bunny'; url: string; preview: false; viewer?: Viewer }
   | { kind: 'ready'; url: string; preview: boolean; viewer?: Viewer }
   | { kind: 'mux'; playbackId: string; token: string; drmToken?: string; preview: boolean; viewer?: Viewer }
 
@@ -35,6 +36,10 @@ export async function requestVideoSource(episodeId: string): Promise<VideoSource
   if (body.provider === 'mux' && typeof body.playbackId === 'string' && body.playbackId && typeof body.token === 'string' && body.token) {
     if (body.drmToken !== undefined && (typeof body.drmToken !== 'string' || !body.drmToken)) throw new VideoSourceError(502)
     return { kind: 'mux', playbackId: body.playbackId, token: body.token, drmToken: body.drmToken, preview: body.preview, viewer }
+  }
+  if (body.provider === 'bunny') {
+    if (body.preview !== false || typeof body.embedUrl !== 'string' || !/^https:\/\/player\.mediadelivery\.net\/embed\/\d+\/[a-f0-9-]+\?token=[a-f0-9]{64}&expires=\d+&autoplay=true&responsive=true$/.test(body.embedUrl)) throw new VideoSourceError(502)
+    return { kind: 'bunny', url: body.embedUrl, preview: false, viewer }
   }
   if (typeof body.url === 'string' && body.url) return { kind: 'ready', url: body.url, preview: body.preview, viewer }
   throw new VideoSourceError(502)

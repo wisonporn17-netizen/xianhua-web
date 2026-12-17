@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js'
 import { noStoreFetch } from '@/lib/noStoreFetch'
 import { getSignedUrlStrict } from '@/lib/getSignedUrl'
 import { getMuxPlaybackId, isMuxDrmPlayback, signMuxPlayback, signMuxDrmLicense } from '@/lib/muxPlayback'
+import { getBunnyVideo, signBunnyEmbed } from '@/lib/bunnyPlayback'
 import { hasActiveMembership, PREVIEW_SECONDS, PREVIEW_RESOLUTION } from '@/lib/membership'
 const ADMIN_EMAILS = ['wisonporn2517@gmail.com']
 function json(body: object, status = 200) {
@@ -57,7 +58,15 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   const preview = !fullAccess
   const viewer = { email: viewerEmail, signedIn: !!token, premium: fullAccess,
     ...(token ? { account: viewerAccount, membershipStatus, premiumUntil, checkedAt: new Date().toISOString() } : {}) }
+  const bunny = getBunnyVideo(source.video_url)
   if (fullAccess && process.env.MUX_REQUIRE_DRM_FOR_PREMIUM === 'true' && !drm) return json({ error: 'drm_required' }, 503)
+  if (bunny && fullAccess) {
+    const now = Math.floor(Date.now() / 1000)
+    const expires = Math.min(now + Math.max(2700, (ep.duration_sec || 0) + 1800), Math.floor(membershipExpiry / 1000))
+    if (expires <= now) return json({ error: 'premium' }, 403)
+    try { return json({ provider: 'bunny', embedUrl: signBunnyEmbed(bunny, expires), preview: false, viewer }) }
+    catch { return json({ error: 'bunny_not_configured' }, 503) }
+  }
   if (playbackId) {
     const now = Math.floor(Date.now() / 1000)
     const lifetime = preview ? 15 * 60 : Math.max(45 * 60, (ep.duration_sec || 0) + 30 * 60)

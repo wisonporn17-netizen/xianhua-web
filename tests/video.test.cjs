@@ -78,6 +78,7 @@ async function video(options = {}) {
     'next/server': { NextResponse: { json(body, init) { return { body, ...init } } } },
     '@supabase/supabase-js': { createClient() { return admin } },
     '@/lib/muxPlayback': mux(config),
+    '@/lib/bunnyPlayback': load('src/lib/bunnyPlayback.ts', {}, config),
     '@/lib/membership': load('src/lib/membership.ts'),
     '@/lib/getSignedUrl': { async getSignedUrlStrict(url) { calls.push(['r2-url', url]); calls.push('r2-sign'); return options.r2Failure ? null : 'https://r2.test/signed' } },
   }, config)
@@ -277,4 +278,30 @@ test('local preview supplies only a short-lived playback token to the player', (
   assert.equal(decode(source.token).aud, 'v')
   assert.ok(decode(source.token).exp <= Math.floor(Date.now() / 1000) + 3600)
   assert.equal(source.drmToken, undefined)
+})
+
+const bunnySource = 'https://player.mediadelivery.net/play/846246/39f8e2f6-bfcb-41b5-ba4f-4ecd4d5ce817'
+test('Bunny denies full source to anonymous viewers without a physical preview', async () => {
+  const r = await video({ source: bunnySource })
+  assert.equal(r.status, 402)
+  assert.equal(r.body.embedUrl, undefined)
+})
+test('Bunny fails closed when token signing configuration is missing', async () => {
+  const r = await video({ source: bunnySource, token: 'admin', user: { email: 'wisonporn2517@gmail.com', id: 'admin' } })
+  assert.equal(r.status, 503)
+  assert.equal(r.body.error, 'bunny_not_configured')
+})
+test('Bunny signs an embed only for entitled viewers and the configured library', async () => {
+  const config = { ...env, BUNNY_STREAM_LIBRARY_ID: '846246', BUNNY_STREAM_TOKEN_KEY: 'test-key' }
+  const r = await video({ source: bunnySource, env: config, token: 'admin', user: { email: 'wisonporn2517@gmail.com', id: 'admin' } })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.provider, 'bunny')
+  assert.equal(r.body.preview, false)
+  const u = new URL(r.body.embedUrl)
+  assert.equal(u.hostname, 'player.mediadelivery.net')
+  assert.equal(u.searchParams.get('token'), crypto.createHash('sha256').update('test-key39f8e2f6-bfcb-41b5-ba4f-4ecd4d5ce817' + u.searchParams.get('expires')).digest('hex'))
+  assert.ok(!r.body.embedUrl.includes('test-key'))
+  const b = load('src/lib/bunnyPlayback.ts', {}, config)
+  assert.equal(b.getBunnyVideo('https://player.mediadelivery.net.evil.test/play/846246/39f8e2f6-bfcb-41b5-ba4f-4ecd4d5ce817'), null)
+  assert.throws(() => b.signBunnyEmbed({ libraryId: '9', videoId: 'test' }, 2000000000))
 })

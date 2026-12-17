@@ -52,6 +52,7 @@ function videoRoute(env, createClient, fetchImpl) {
     '@supabase/supabase-js': { createClient },
     '@/lib/noStoreFetch': load('src/lib/noStoreFetch.ts', {}, {}, { fetch: fetchImpl }),
     '@/lib/muxPlayback': load('src/lib/muxPlayback.ts', {}, env),
+    '@/lib/bunnyPlayback': load('src/lib/bunnyPlayback.ts', {}, env),
     '@/lib/membership': load('src/lib/membership.ts'),
     '@/lib/getSignedUrl': { async getSignedUrlStrict() { return null } },
   }, env)

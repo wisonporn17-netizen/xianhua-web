@@ -229,7 +229,9 @@ export default function VideoPlayer(p: Props) {
 
   return (
     <div className="relative">
-      {state.kind === 'mux' ? (
+      {state.kind === 'bunny' ? (
+        <iframe src={state.url} title={p.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="block w-full aspect-video bg-black rounded-2xl border-0" />
+      ) : state.kind === 'mux' ? (
         <MuxVideo
           key={`${state.playbackId}:${isPreview ? 'preview' : 'full'}`}
           playerRef={muxRef}
@@ -271,7 +273,7 @@ export default function VideoPlayer(p: Props) {
         />
       )}
       <div className="mt-2 text-xs text-gray-400" aria-live="polite">
-        {isPreview ? 'ตัวอย่างฟรี 4 นาที · ความชัดสูงสุด 480p · สมัครสมาชิก 79 บาท/เดือนเพื่อดูเต็มตอน' : state.kind === 'mux'
+        {isPreview ? 'ตัวอย่างฟรี 4 นาที · ความชัดสูงสุด 480p · สมัครสมาชิก 79 บาท/เดือนเพื่อดูเต็มตอน' : state.kind === 'mux' || state.kind === 'bunny'
           ? 'ปรับความชัดได้ที่เมนูตั้งค่าในวิดีโอ เลือกอัตโนมัติหรือความละเอียดที่มีให้บริการ'
           : `ความละเอียดต้นฉบับ${sourceResolution ? ` ${sourceResolution}p` : ''} · วิดีโอนี้มีความละเอียดเดียว`}
       </div>
