@@ -188,7 +188,7 @@ export default function PremiumPage() {
         <p className="text-5xl font-bold my-5">79<span className="text-base text-gray-400 font-normal"> บาท / 1 เดือน</span></p>
         <ul className="space-y-2 text-gray-300 text-sm mb-5"><li>✓ ดูวิดีโอเต็มตอนได้ทุกเรื่อง</li><li>✓ เลือกความชัดสูงสุดตามต้นฉบับ รวม 4K เมื่อรองรับ</li><li>✓ ต่ออายุเพิ่มจากวันหมดอายุเดิม</li></ul>
         <p className="text-sm text-gray-300 mb-3">โอนเงิน → แนบสลิป → ตรวจสอบและเปิดสมาชิกอัตโนมัติ</p>
-        <p className="text-sm text-gray-400 mb-3">ไม่เป็นสมาชิก ดูตัวอย่างฟรีได้ 4 นาที ความชัดสูงสุด 480p</p>
+        <p className="text-sm text-gray-400 mb-3">บางตอนเปิดตัวอย่างฟรี 4 นาที ความชัดสูงสุด 480p ตอนอื่นเฉพาะสมาชิก</p>
         <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
         {paused ? <p role="status" className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200 mb-4">ปิดรับสมัครสมาชิกและการต่ออายุชั่วคราว กรุณาอย่าโอนเงินในช่วงนี้ สมาชิกเดิมยังดูได้ตามปกติจนถึงวันหมดอายุ</p> : available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
         {premiumUntil && Date.parse(premiumUntil) > (now || Date.now()) ? <div className="space-y-4">
