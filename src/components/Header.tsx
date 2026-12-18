@@ -70,11 +70,12 @@ export default function Header() {
 
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 flex-shrink-0">
-            <span className="text-xh-gold text-xl leading-none">✦</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-hua.png" alt="Hua Studio" width={40} height={40} className="w-10 h-10 rounded-full" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm text-white tracking-widest">HUA</span>
-                <span className="font-light text-purple-400 text-sm tracking-widest">STUDIO</span>
+                <span className="font-light text-red-500 text-sm tracking-widest">STUDIO</span>
               </div>
               <p className="text-[9px] text-gray-500 tracking-[0.2em] uppercase -mt-0.5">Originals · AI Drama</p>
             </div>
