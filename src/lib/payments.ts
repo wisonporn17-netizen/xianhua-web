@@ -53,7 +53,7 @@ export async function createMembershipPayment(req: Request, method: 'card' | 'pr
     if (method === 'truemoney' && !/^0\d{9}$/.test(input.phone || '')) return paymentJson({ error: 'invalid_phone' }, 400)
     const { error: readyError } = await db.from('membership_payments').select('charge_id').limit(1)
     if (readyError) return paymentJson({ error: 'membership_not_configured' }, 503)
-    const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.xianhuanovel.com').replace(/\/$/, '')
+    const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.hua-studio.com').replace(/\/$/, '')
     const body: Record<string, string> = {
       amount: String(MEMBERSHIP_AMOUNT_SATANG), currency: 'thb',
       'metadata[userId]': user.id, 'metadata[plan]': MEMBERSHIP_PLAN,
