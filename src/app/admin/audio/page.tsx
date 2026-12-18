@@ -91,7 +91,7 @@ export default function AdminPage() {
   return (
     <AdminGuard>
       <div className="min-h-screen bg-[#0a0a0f] text-white p-6">
-        <h1 className="text-2xl font-bold mb-6">🛠️ Admin Panel — เซียนหัว</h1>
+        <h1 className="text-2xl font-bold mb-6">🛠️ Admin Panel — Hua Studio</h1>
 
         {msg && <div className="mb-4 p-3 bg-white/10 rounded text-sm">{msg}</div>}
 

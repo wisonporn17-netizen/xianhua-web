@@ -1,7 +1,7 @@
 import Header from '@/components/Header'
 import Link from 'next/link'
 
-export const metadata = { title: 'ข้อกำหนดการใช้งาน | เซียนหัว Xianhua' }
+export const metadata = { title: 'ข้อกำหนดการใช้งาน | Hua Studio' }
 
 export default function TermsPage() {
   return (
@@ -40,7 +40,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-lg font-semibold text-white mb-3">4. ทรัพย์สินทางปัญญา</h2>
-            <p>เนื้อหาทั้งหมดบนเว็บไซต์ รวมถึงนิยาย เสียง รูปภาพ และซอฟต์แวร์ เป็นทรัพย์สินของเซียนหัว Xianhua หรือเจ้าของลิขสิทธิ์ที่เกี่ยวข้อง ห้ามทำซ้ำ ดัดแปลง หรือเผยแพร่โดยไม่ได้รับอนุญาต</p>
+            <p>เนื้อหาทั้งหมดบนเว็บไซต์ รวมถึงนิยาย เสียง รูปภาพ และซอฟต์แวร์ เป็นทรัพย์สินของ Hua Studio หรือเจ้าของลิขสิทธิ์ที่เกี่ยวข้อง ห้ามทำซ้ำ ดัดแปลง หรือเผยแพร่โดยไม่ได้รับอนุญาต</p>
           </section>
 
           <section>
@@ -71,7 +71,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-semibold text-white mb-3">9. ติดต่อเรา</h2>
             <div className="text-gray-400">
-              <p>เซียนหัว Xianhua Audio Novels</p>
+              <p>Hua Studio</p>
               <p>อีเมล: <a href="mailto:support@xianhuanovel.com" className="text-purple-400 hover:underline">support@xianhuanovel.com</a></p>
             </div>
           </section>

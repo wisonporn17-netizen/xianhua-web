@@ -33,7 +33,7 @@ export default function AuthPage() {
     <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-white mb-1">เซียนหัว <span className="text-purple-400">Xianhua</span></h1>
+          <h1 className="text-2xl font-bold text-white mb-1">Hua <span className="text-purple-400">Studio</span></h1>
           <p className="text-gray-400 text-sm">{isLogin ? 'เข้าสู่ระบบ' : 'สมัครสมาชิก'}</p>
         </div>
 

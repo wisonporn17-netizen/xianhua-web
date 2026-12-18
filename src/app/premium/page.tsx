@@ -147,7 +147,7 @@ export default function PremiumPage() {
   return <div className="min-h-screen bg-[#0a0a0f] text-white">
     <Header />
     <main className="max-w-xl mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold text-center mb-2">สมาชิกเซียนหัว</h1>
+      <h1 className="text-3xl font-bold text-center mb-2">สมาชิก Hua Studio</h1>
       <p className="text-gray-400 text-center mb-8">ดูเต็มตอน เลือกความชัดได้ตามวิดีโอและอุปกรณ์</p>
       {error && !order && <p role="alert" ref={errorRef} className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 mb-5 text-sm text-red-200">{error}</p>}
       {expiresAt ? <section className="rounded-2xl border border-green-500/30 bg-green-500/10 p-8 text-center">

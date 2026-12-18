@@ -73,10 +73,10 @@ export default function Header() {
             <span className="text-xh-gold text-xl leading-none">✦</span>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm text-white tracking-wide">เซียนหัว</span>
-                <span className="font-light text-purple-400 text-sm tracking-widest">XIANHUA</span>
+                <span className="font-bold text-sm text-white tracking-widest">HUA</span>
+                <span className="font-light text-purple-400 text-sm tracking-widest">STUDIO</span>
               </div>
-              <p className="text-[9px] text-gray-500 tracking-[0.2em] uppercase -mt-0.5">AI Drama</p>
+              <p className="text-[9px] text-gray-500 tracking-[0.2em] uppercase -mt-0.5">Originals · AI Drama</p>
             </div>
           </Link>
 

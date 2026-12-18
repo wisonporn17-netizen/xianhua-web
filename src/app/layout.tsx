@@ -4,8 +4,8 @@ import './globals.css';
 import { PlayerProvider } from '@/context/PlayerContext';
 
 export const metadata: Metadata = {
-  title: 'เซียนหัว Xianhua – ละครสั้น AI',
-  description: 'ดูละครสั้น AI ภาพสวยทุกตอน ที่เซียนหัว Xianhua',
+  title: 'Hua Studio – ละครสั้น AI',
+  description: 'ดูละครสั้น AI ภาพสวยทุกตอน ที่ Hua Studio',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '48x48' },

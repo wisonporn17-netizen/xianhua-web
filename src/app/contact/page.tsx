@@ -1,6 +1,6 @@
 import Header from '@/components/Header'
 
-export const metadata = { title: 'ติดต่อแอดมิน | เซียนหัว Xianhua' }
+export const metadata = { title: 'ติดต่อแอดมิน | Hua Studio' }
 
 const LINE_URL = 'https://lin.ee/urhPdW0'
 
@@ -17,7 +17,7 @@ export default function ContactPage() {
           <p className="mt-2 text-sm text-gray-400">ช่องทางหลัก ตอบเร็วที่สุด</p>
           <a href={LINE_URL} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-[#06C755] px-8 font-bold text-white hover:bg-[#05b34c]">ติดต่อแอดมินทาง LINE</a>
           <div className="mt-6 hidden sm:block">
-            <img src="/images/contact/line-qr.png" alt="QR code เพิ่มเพื่อน LINE เซียนหัว" width={220} height={220} className="mx-auto rounded-xl bg-white p-2" />
+            <img src="/images/contact/line-qr.png" alt="QR code เพิ่มเพื่อน LINE แอดมิน Hua Studio" width={220} height={220} className="mx-auto rounded-xl bg-white p-2" />
             <p className="mt-2 text-xs text-gray-500">สแกนด้วยแอป LINE บนมือถือ</p>
           </div>
         </section>

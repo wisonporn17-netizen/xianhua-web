@@ -1,7 +1,7 @@
 import Header from '@/components/Header'
 import Link from 'next/link'
 
-export const metadata = { title: 'นโยบายความเป็นส่วนตัว | เซียนหัว Xianhua' }
+export const metadata = { title: 'นโยบายความเป็นส่วนตัว | Hua Studio' }
 
 export default function PrivacyPage() {
   return (
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-white mb-3">8. ติดต่อเรา</h2>
             <p>หากมีคำถามเกี่ยวกับนโยบายความเป็นส่วนตัว กรุณาติดต่อ:</p>
             <div className="mt-2 text-gray-400">
-              <p>เซียนหัว Xianhua Audio Novels</p>
+              <p>Hua Studio</p>
               <p>อีเมล: <a href="mailto:support@xianhuanovel.com" className="text-purple-400 hover:underline">support@xianhuanovel.com</a></p>
             </div>
           </section>

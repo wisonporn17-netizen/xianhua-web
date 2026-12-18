@@ -24,7 +24,7 @@ export default async function HomePage() {
         <main className="max-w-3xl mx-auto px-4 py-32 text-center">
           <div className="text-5xl mb-4">🎬</div>
           <h1 className="text-2xl font-bold text-white mb-2">ละครสั้น AI กำลังจะมา</h1>
-          <p className="text-gray-400 text-sm">เร็วๆ นี้ที่ เซียนหัว Xianhua ติดตามได้เลยครับ</p>
+          <p className="text-gray-400 text-sm">เร็วๆ นี้ที่ Hua Studio ติดตามได้เลยครับ</p>
         </main>
       ) : (
         <>

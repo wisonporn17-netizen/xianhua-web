@@ -58,7 +58,7 @@ export async function createMembershipPayment(req: Request, method: 'card' | 'pr
       amount: String(MEMBERSHIP_AMOUNT_SATANG), currency: 'thb',
       'metadata[userId]': user.id, 'metadata[plan]': MEMBERSHIP_PLAN,
       'metadata[priceVersion]': MEMBERSHIP_PRICE_VERSION,
-      description: 'Xianhua video membership: 1 month', return_uri: `${site}/premium?payment_return=1`,
+      description: 'Hua Studio video membership: 1 month', return_uri: `${site}/premium?payment_return=1`,
     }
     if (method === 'card') body.card = input.token
     else {
