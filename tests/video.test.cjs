@@ -19,6 +19,7 @@ function load(relativePath, mocks = {}, env = {}) {
     require(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       if (name === 'server-only') return {}
+      if (name === './bunnySource') return load('src/lib/bunnySource.ts')
       if (name === '@/lib/noStoreFetch' && !Object.hasOwn(mocks, name)) return { noStoreFetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) }
       if (name === 'node:crypto') return crypto
       throw new Error(`Unexpected dependency: ${name}`)
@@ -281,6 +282,55 @@ test('local preview supplies only a short-lived playback token to the player', (
 })
 
 const bunnySource = 'https://player.mediadelivery.net/play/846246/39f8e2f6-bfcb-41b5-ba4f-4ecd4d5ce817'
+test('Bunny admin normalization accepts embed options and discards old signatures', () => {
+  const { normalizeVideoUrl, getBunnyVideo } = load('src/lib/bunnySource.ts')
+  const canonical = bunnySource.replace('/play/', '/embed/')
+  for (const host of ['player', 'iframe']) {
+    assert.equal(normalizeVideoUrl(` ${canonical.replace('player.', host + '.')}?token=old&expires=1&autoplay=false `), canonical)
+  }
+  for (const source of [canonical.replace('https:', 'http:'), canonical.replace('.net/', '.net.evil.test/'), canonical.replace('player.', 'user:pass@player.'), canonical.replace('846246/', 'invalid/'), canonical.replace('.net/', '.net:444/')]) {
+    assert.equal(getBunnyVideo(source), null)
+    assert.throws(() => normalizeVideoUrl(source))
+  }
+  for (const source of ['https://stream.mux.com/id.m3u8', 'https://r2.test/video.mp4']) assert.equal(normalizeVideoUrl(source), source)
+})
+test('Bunny membership checks deny inactive/expired users and limit active tokens to membership expiry', async () => {
+  const config = { ...env, BUNNY_STREAM_LIBRARY_ID: '846246', BUNNY_STREAM_TOKEN_KEY: 'test-key' }
+  const options = { source: bunnySource + '?autoplay=false', level: 'premium', env: config, token: 'member', user: { id: 'member-id', email: 'member@test.invalid' } }
+  for (const profile of [null, { is_premium: false, premium_until: '2099-01-01' }, { is_premium: true, premium_until: '2000-01-01' }]) {
+    const r = await video({ ...options, profile })
+    assert.equal(r.status, 402)
+    assert.equal(r.body.embedUrl, undefined)
+    assert.ok(!r.calls.includes('r2-sign'))
+  }
+  const premium_until = new Date(Date.now() + 300000).toISOString()
+  const r = await video({ ...options, profile: { is_premium: true, premium_until } })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.provider, 'bunny')
+  assert.equal(Number(new URL(r.body.embedUrl).searchParams.get('expires')), Math.floor(Date.parse(premium_until) / 1000))
+  assert.ok(r.calls.includes('profiles'))
+  assert.ok(!r.calls.includes('r2-sign'))
+})
+test('Bunny nonmembers can only receive a separate R2 preview', async () => {
+  const r = await video({ source: bunnySource, previewUrl: 'https://r2.test/preview.mp4' })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.preview, true)
+  assert.equal(r.body.embedUrl, undefined)
+  assert.deepEqual(r.calls.find(call => Array.isArray(call)), ['r2-url', 'https://r2.test/preview.mp4'])
+})
+test('stored Bunny play URL with expired query credentials is re-signed instead of sent to R2', async () => {
+  const r = await video({
+    source: bunnySource + '?token=expired&expires=1', level: 'premium',
+    env: { ...env, BUNNY_STREAM_LIBRARY_ID: '846246', BUNNY_STREAM_TOKEN_KEY: 'test-key' },
+    token: 'admin', user: { email: 'wisonporn2517@gmail.com', id: 'admin' },
+  })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.provider, 'bunny')
+  const url = new URL(r.body.embedUrl)
+  assert.ok(Number(url.searchParams.get('expires')) > Date.now() / 1000)
+  assert.notEqual(url.searchParams.get('token'), 'expired')
+  assert.ok(!r.calls.includes('r2-sign'))
+})
 test('Bunny denies full source to anonymous viewers without a physical preview', async () => {
   const r = await video({ source: bunnySource })
   assert.equal(r.status, 402)

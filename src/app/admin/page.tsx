@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import AdminGuard from '@/components/AdminGuard'
+import { normalizeVideoUrl } from '@/lib/bunnySource'
 
 type Level = 'free' | 'member' | 'premium'
 type Ep = { id: string; series_id: string; ep_num: number; title: string; description: string; thumbnail_url: string; duration_sec: number; access_level: Level }
@@ -75,7 +76,9 @@ export default function AdminPage() {
   const saveEp = async () => {
     if (!epSeries) return
     if (!epForm.title) return setMsg('กรุณาใส่ชื่อตอน')
-    const videoUrl = epForm.video_url.trim()
+    let videoUrl: string
+    try { videoUrl = normalizeVideoUrl(epForm.video_url) }
+    catch (error) { return setMsg((error as Error).message) }
     const previewUrl = epForm.preview_url.trim()
     if (previewUrl && previewUrl === videoUrl) return setMsg('ลิงก์ตัวอย่างต้องเป็นไฟล์แยกจากวิดีโอเต็ม')
     if (!epEditing && !videoUrl) return setMsg('กรุณาใส่ลิงก์วิดีโอ')
@@ -169,9 +172,10 @@ export default function AdminPage() {
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white/5 p-3 rounded-lg">
                   <input className={inp} type="number" placeholder="ตอนที่" value={epForm.ep_num} onChange={(e) => setEpForm({ ...epForm, ep_num: +e.target.value })} />
                   <input className={inp} placeholder="ชื่อตอน" value={epForm.title} onChange={(e) => setEpForm({ ...epForm, title: e.target.value })} />
-                  <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ R2 หรือ https://stream.mux.com/PLAYBACK_ID.m3u8" value={epForm.video_url} onChange={(e) => setEpForm({ ...epForm, video_url: e.target.value })} />
+                  <input aria-label="ลิงก์วิดีโอตอนเต็ม" className={inp + ' sm:col-span-2'} placeholder="ลิงก์วิดีโอตอนเต็ม: R2, Mux หรือ Bunny Embed URL" value={epForm.video_url} onChange={(e) => setEpForm({ ...epForm, video_url: e.target.value })} />
+                  <p className="sm:col-span-2 text-xs text-gray-400">Bunny: วาง Embed URL เช่น https://player.mediadelivery.net/embed/LIBRARY_ID/VIDEO_ID ระบบจะสร้างลิงก์หมดอายุหลังตรวจสิทธิ์สมาชิก โดยไม่เก็บ token เดิมจากลิงก์</p>
                   <p className="sm:col-span-2 text-xs text-gray-400">Mux: ใช้ Signed Playback ID ในลิงก์ .m3u8 โดยไม่มีโทเคน ระบบสร้างตัวอย่าง 4 นาทีไม่เกิน 480p ให้เอง</p>
-                  <input className={inp + ' sm:col-span-2'} placeholder="R2 เท่านั้น: ลิงก์คลิปตัวอย่างแยก ไม่เกิน 4 นาที / 480p" value={epForm.preview_url} onChange={(e) => setEpForm({ ...epForm, preview_url: e.target.value })} />
+                  <input className={inp + ' sm:col-span-2'} placeholder="R2 / Bunny: ลิงก์คลิปตัวอย่าง R2 แยก ไม่เกิน 4 นาที / 480p" value={epForm.preview_url} onChange={(e) => setEpForm({ ...epForm, preview_url: e.target.value })} />
                   <input className={inp + ' sm:col-span-2'} placeholder="ลิงก์ภาพปกตอน (16:9)" value={epForm.thumbnail_url} onChange={(e) => setEpForm({ ...epForm, thumbnail_url: e.target.value })} />
                   <input className={inp} type="number" placeholder="ความยาว (นาที)" value={epForm.duration_min} onChange={(e) => setEpForm({ ...epForm, duration_min: +e.target.value })} />
                   <select className={inp} value={epForm.access_level} onChange={(e) => setEpForm({ ...epForm, access_level: e.target.value as Level })}>

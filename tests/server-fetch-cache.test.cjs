@@ -24,6 +24,7 @@ function load(relativePath, mocks = {}, env = {}, globals = {}) {
     require(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       if (name === 'server-only') return {}
+      if (name === './bunnySource') return load('src/lib/bunnySource.ts')
       if (name === 'node:crypto') return crypto
       throw new Error(`Unexpected dependency: ${name}`)
     },
