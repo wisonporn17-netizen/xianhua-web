@@ -190,6 +190,10 @@ export default function PremiumPage() {
         <p className="text-sm text-gray-300 mb-3">โอนเงิน → แนบสลิป → ตรวจสอบและเปิดสมาชิกอัตโนมัติ</p>
         <p className="text-sm text-gray-400 mb-3">บางตอนเปิดตัวอย่างฟรี 4 นาที ความชัดสูงสุด 480p ตอนอื่นเฉพาะสมาชิก</p>
         <p className="text-xs text-gray-400 mb-5">ชำระครั้งละ 1 เดือน ไม่มีการตัดเงินต่ออายุอัตโนมัติ</p>
+        <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-gray-300 mb-5">
+          <p className="font-semibold text-white mb-1">☕ ค่าสมาชิกนำไปใช้อะไร</p>
+          <p>ค่าสมัครสมาชิกเป็นค่าจัดทำเสียงพากย์ไทยและเลี้ยงกาแฟแอดมินเท่านั้น ไม่มีข้อผูกมัดอื่น สมาชิกดูได้ครบ 1 เดือนเต็มนับจากวันที่เปิดสมาชิก</p>
+        </div>
         {paused ? <p role="status" className="rounded-xl bg-yellow-500/10 p-4 text-sm text-yellow-200 mb-4">ปิดรับสมัครสมาชิกและการต่ออายุชั่วคราว กรุณาอย่าโอนเงินในช่วงนี้ สมาชิกเดิมยังดูได้ตามปกติจนถึงวันหมดอายุ</p> : available === false && <p role="status" className="text-sm text-yellow-300 mb-4">ระบบรับโอนกำลังเตรียมเปิดให้บริการ กรุณารอประกาศจากเว็บไซต์</p>}
         {premiumUntil && Date.parse(premiumUntil) > (now || Date.now()) ? <div className="space-y-4">
           <div role="status" className="rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-100">
