@@ -40,3 +40,10 @@ function signMuxToken(playbackId: string, expiresAt: number, audience: 'v' | 'd'
   const signature = sign('RSA-SHA256', Buffer.from(message), privateKey).toString('base64url')
   return `${message}.${signature}`
 }
+
+// The Mux account is locked after a copyright notice, so these episodes cannot
+// play. The notice clears itself once an episode's link stops pointing at Mux.
+const COPYRIGHT_BLOCKED_EPISODES = ['Dao001-ep1', 'Ni001-ep2', 'Ni001-ep171']
+export function isCopyrightBlocked(episodeId: string, playbackId: string | null): boolean {
+  return !!playbackId && COPYRIGHT_BLOCKED_EPISODES.includes(episodeId)
+}

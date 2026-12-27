@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { noStoreFetch } from '@/lib/noStoreFetch'
 import { getSignedUrlStrict } from '@/lib/getSignedUrl'
-import { getMuxPlaybackId, isMuxDrmPlayback, signMuxPlayback, signMuxDrmLicense } from '@/lib/muxPlayback'
+import { getMuxPlaybackId, isCopyrightBlocked, isMuxDrmPlayback, signMuxPlayback, signMuxDrmLicense } from '@/lib/muxPlayback'
 import { getBunnyVideo, signBunnyEmbed } from '@/lib/bunnyPlayback'
 import { hasActiveMembership, PREVIEW_SECONDS, PREVIEW_RESOLUTION } from '@/lib/membership'
 const ADMIN_EMAILS = ['wisonporn2517@gmail.com']
@@ -54,6 +54,7 @@ export async function GET(req: NextRequest, { params }: { params: { episodeId: s
   if (sourceError) return json({ error: 'video_unavailable' }, 503)
   if (!source?.video_url) return json({ error: 'no_video' }, 404)
   const playbackId = getMuxPlaybackId(source.video_url)
+  if (isCopyrightBlocked(ep.id, playbackId)) return json({ error: 'copyright_unavailable' }, 451)
   const drm = !!playbackId && isMuxDrmPlayback(playbackId)
   const preview = !fullAccess
   const viewer = { email: viewerEmail, signedIn: !!token, premium: fullAccess,

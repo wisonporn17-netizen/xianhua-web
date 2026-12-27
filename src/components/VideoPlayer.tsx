@@ -35,6 +35,7 @@ type State =
   | VideoSource
   | { kind: 'login' }
   | { kind: 'premium' }
+  | { kind: 'copyright' }
   | { kind: 'error' }
 
 export const CONTINUE_KEY = 'xh_continue'
@@ -80,7 +81,7 @@ export default function VideoPlayer(p: Props) {
         if (cancelled) return
         setState(source)
       } catch (e) {
-        if (!cancelled) setState({ kind: e instanceof VideoSourceError && e.status === 401 ? 'login' : e instanceof VideoSourceError && [402, 403].includes(e.status) ? 'premium' : 'error' })
+        if (!cancelled) setState({ kind: e instanceof VideoSourceError && e.status === 401 ? 'login' : e instanceof VideoSourceError && [402, 403].includes(e.status) ? 'premium' : e instanceof VideoSourceError && e.status === 451 ? 'copyright' : 'error' })
       }
     })()
     return () => { cancelled = true }
@@ -215,6 +216,14 @@ export default function VideoPlayer(p: Props) {
     return (
       <Gate icon="👑" title="สมาชิกดูได้เต็มตอน" text="สมัครสมาชิก 79 บาทต่อเดือน เพื่อดูวิดีโอเต็มตอนและเลือกความชัดได้">
         <Link href="/premium" className="px-6 py-3 rounded-full bg-yellow-600 hover:bg-yellow-500 text-white text-sm font-medium">สมัครสมาชิก 79 บาท/เดือน</Link>
+      </Gate>
+    )
+  }
+
+  if (state.kind === 'copyright') {
+    return (
+      <Gate icon="🚫" title="ตอนนี้ดูไม่ได้ชั่วคราว" text="ลิงก์วิดีโอมีปัญหาเรื่องลิขสิทธิ์ ขออภัยในความไม่สะดวก">
+        <Link href={`/series/${p.seriesId}`} className="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-medium">ดูตอนอื่น</Link>
       </Gate>
     )
   }

@@ -61,7 +61,7 @@ test('Mux signing rejects missing or invalid credentials', () => {
 
 async function video(options = {}) {
   const calls = []
-  const ep = options.episode === null ? null : { id: 'test-ep', access_level: options.level || 'free', duration_sec: options.duration || 600 }
+  const ep = options.episode === null ? null : { id: options.episodeId || 'test-ep', access_level: options.level || 'free', duration_sec: options.duration || 600 }
   const admin = {
     from(table) {
       calls.push(table)
@@ -354,4 +354,18 @@ test('Bunny signs an embed only for entitled viewers and the configured library'
   const b = load('src/lib/bunnyPlayback.ts', {}, config)
   assert.equal(b.getBunnyVideo('https://player.mediadelivery.net.evil.test/play/846246/39f8e2f6-bfcb-41b5-ba4f-4ecd4d5ce817'), null)
   assert.throws(() => b.signBunnyEmbed({ libraryId: '9', videoId: 'test' }, 2000000000))
+})
+
+test('copyright-blocked Mux episodes return 451 to everyone until their link is replaced', async () => {
+  const member = { token: 'valid', user: { id: 'member' }, profile: { is_premium: true, premium_until: '2999-01-01T00:00:00Z' } }
+  for (const episodeId of ['Dao001-ep1', 'Ni001-ep2', 'Ni001-ep171']) {
+    for (const viewer of [{}, member]) {
+      const result = await video({ episodeId, ...viewer })
+      assert.equal(result.status, 451)
+      assert.equal(result.body.error, 'copyright_unavailable')
+      assert.equal(result.body.token, undefined)
+    }
+  }
+  assert.notEqual((await video({ episodeId: 'Dao001-ep1', source: 'https://cdn.test/full.mp4' })).status, 451)
+  assert.notEqual((await video({ episodeId: 'Dao001-ep2' })).status, 451)
 })
