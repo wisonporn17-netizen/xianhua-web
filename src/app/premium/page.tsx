@@ -9,6 +9,9 @@ type Order = { id: string; created_at: string; expires_at: string }
 type Receiver = { account: string; name: string; bankName: string }
 const PENDING_ORDER = 'xh_slip_order_v1'
 const GRACE_MS = 15 * 60000
+// The how-to video still shows the closed xianhuanovel.com site. Turn this on
+// again once the video has been remade for hua-studio.com.
+const SHOW_HOWTO_VIDEO = false
 const thaiTime = (iso: string) => new Date(iso).toLocaleString('th-TH', { dateStyle: 'long', timeStyle: 'short' })
 // Mirrors the database: a paid month is added after the later of now and the current expiry.
 function renewedUntil(current: string, nowMs: number) {
@@ -205,7 +208,7 @@ export default function PremiumPage() {
           {!paused && <button disabled={busy || available !== true} onClick={() => start(true)} className="w-full py-3 rounded-xl border border-purple-400/50 text-purple-200 hover:bg-purple-500/10 disabled:opacity-50 font-semibold">{busy ? 'กำลังสร้างรายการ...' : 'ต่ออายุ 1 เดือน (79 บาท)'}</button>}
         </div> : <button disabled={busy || available !== true} onClick={() => start()} className="w-full py-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 font-bold">{busy ? 'กำลังสร้างรายการ...' : paused ? 'ปิดรับสมัครชั่วคราว' : 'สมัครสมาชิก 79 บาท'}</button>}
       </section>}
-      {!expiresAt && !paused && <section aria-labelledby="howto-title" className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-center">
+      {SHOW_HOWTO_VIDEO && !expiresAt && !paused && <section aria-labelledby="howto-title" className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-center">
         <h2 id="howto-title" className="font-semibold text-white">ดูวิธีสมัคร (1 นาที)</h2>
         <p className="mt-1 mb-4 text-sm text-gray-400">ตั้งแต่เข้าสู่ระบบ โอนเงิน แนบสลิป จนเปิดสมาชิก</p>
         <video src="/videos/premium-howto.mp4" poster="/videos/premium-howto-poster.jpg" controls playsInline preload="none" width={720} height={1280} className="mx-auto w-full max-w-[300px] rounded-xl bg-black">
